@@ -1,11 +1,12 @@
 # Documentation
 
-Five documents, and they are written for five different people. Start with the
+Six documents, and they are written for six different people. Start with the
 one that matches why you are here.
 
 | You are | Read |
 | --- | --- |
 | **On the festival committee**, and something on the site is wrong | [`CONTENT.md`](CONTENT.md) |
+| **On the board**, running sponsors, vendors and grants in `/admin` | [`OPERATIONS.md`](OPERATIONS.md) |
 | **Deploying it**, or about to launch it | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 | **Changing the code** and want to know why it is like that | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | **Checking a claim** the site makes about the festival | [`RESEARCH.md`](RESEARCH.md) |

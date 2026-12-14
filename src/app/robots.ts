@@ -43,7 +43,9 @@ export default function robots(): MetadataRoute.Robots {
   }
 
   return {
-    rules: { userAgent: "*", allow: "/" },
+    // The operations backend is behind its own sign-in and sends noindex;
+    // this keeps well-behaved crawlers from asking.
+    rules: { userAgent: "*", allow: "/", disallow: "/admin" },
     sitemap: `${site.url}/sitemap.xml`,
   };
 }

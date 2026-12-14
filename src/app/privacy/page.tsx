@@ -68,9 +68,10 @@ export default function PrivacyPage() {
               <p className="text-fg-muted">
                 Vendor, food booth, performer, sponsor, dragon boat and volunteer applications are
                 emailed to the festival committee, who read them to decide who takes part. They stay
-                in the committee&rsquo;s inbox and in the planning records for that year&rsquo;s
-                festival. We do not publish them, and we do not pass them to anyone outside the
-                festival and the City of Los Angeles Department of Recreation and Parks.
+                in the committee&rsquo;s inbox and in the festival&rsquo;s private planning records,
+                a password-protected database that only board and committee members can sign in to.
+                We do not publish them, and we do not pass them to anyone outside the festival and
+                the City of Los Angeles Department of Recreation and Parks.
               </p>
               <p className="text-fg-muted">
                 Please do not send us anything sensitive through these forms — no identification
