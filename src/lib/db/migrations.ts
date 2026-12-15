@@ -174,6 +174,82 @@ CREATE UNIQUE INDEX answers_title_key ON answers (lower(title));
 `,
   },
   {
+    /*
+     * Vendor compliance and documents (workstream B, ids 010-019).
+     *
+     * `documents` is a file in the R2 bucket attached to any record: the
+     * record is named by its entity key and id, so sponsors, grants and
+     * booths can all carry files without a table per kind.
+     *
+     * `booth_requirements` is the per-booth checklist (food facility permit,
+     * fire permit, seller's permit, insurance, fee). It replaces the yes/no
+     * columns on `booths`, which stay in the table so nothing is lost but are
+     * no longer shown or edited. Their values are copied here: a "yes" becomes
+     * an approved item, so nobody is asked again for paper already seen.
+     */
+    id: "010_vendor_compliance",
+    sql: `
+CREATE TABLE documents (
+  id            INTEGER PRIMARY KEY,
+  record_type   text NOT NULL,
+  record_id     integer NOT NULL,
+  label         text,
+  filename      text NOT NULL,
+  content_type  text NOT NULL,
+  size_bytes    integer NOT NULL,
+  storage_key   text NOT NULL,
+  uploaded_by   text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX documents_record_idx ON documents (record_type, record_id);
+CREATE UNIQUE INDEX documents_storage_key ON documents (storage_key);
+
+CREATE TABLE booth_requirements (
+  id           INTEGER PRIMARY KEY,
+  booth_id     integer NOT NULL REFERENCES booths(id) ON DELETE CASCADE,
+  kind         text NOT NULL,
+  status       text NOT NULL DEFAULT 'missing',
+  expires_on   text,
+  document_id  integer REFERENCES documents(id) ON DELETE SET NULL,
+  notes        text,
+  reviewed_by  text,
+  created_at   text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at   text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX booth_requirements_key ON booth_requirements (booth_id, kind);
+
+CREATE TABLE festival_dates (
+  festival_year integer PRIMARY KEY,
+  starts_on     text NOT NULL,
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+ALTER TABLE booths ADD COLUMN link_version integer NOT NULL DEFAULT 1;
+
+INSERT INTO booth_requirements (booth_id, kind, status, notes)
+  SELECT id, 'food_facility', CASE WHEN health_permit = 1 THEN 'approved' ELSE 'missing' END,
+         CASE WHEN health_permit = 1 THEN 'Marked as seen before the checklist existed.' END
+  FROM booths WHERE health_permit = 1 OR booth_type IN ('food', 'beer-garden');
+INSERT INTO booth_requirements (booth_id, kind, status, notes)
+  SELECT id, 'fire', CASE WHEN fire_permit = 1 THEN 'approved' ELSE 'missing' END,
+         CASE WHEN fire_permit = 1 THEN 'Marked as seen before the checklist existed.' END
+  FROM booths WHERE fire_permit = 1 OR booth_type = 'food';
+INSERT INTO booth_requirements (booth_id, kind, status, notes)
+  SELECT id, 'sellers_permit', CASE WHEN sellers_permit = 1 THEN 'approved' ELSE 'missing' END,
+         CASE WHEN sellers_permit = 1 THEN 'Marked as seen before the checklist existed.' END
+  FROM booths WHERE sellers_permit = 1 OR booth_type IN ('food', 'boutique', 'beer-garden', 'eco', 'other');
+INSERT INTO booth_requirements (booth_id, kind, status, notes)
+  SELECT id, 'insurance', CASE WHEN insurance = 1 THEN 'approved' ELSE 'missing' END,
+         CASE WHEN insurance = 1 THEN 'Marked as seen before the checklist existed.' END
+  FROM booths;
+INSERT INTO booth_requirements (booth_id, kind, status, notes)
+  SELECT id, 'fee', CASE WHEN fee_paid = 1 THEN 'approved' ELSE 'missing' END,
+         CASE WHEN fee_paid = 1 THEN 'Marked as paid before the checklist existed.' END
+  FROM booths;
+`,
+  },
+  {
     // Workstream C (money): ids 020-029.
     id: "020_money",
     sql: `

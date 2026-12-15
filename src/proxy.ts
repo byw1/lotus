@@ -36,6 +36,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // A vendor's paperwork page. The signed link is its own credential
+  // (`lib/vendors/link.ts`), so it stays reachable behind the preview gate.
+  if (pathname.startsWith("/vendor/")) return NextResponse.next();
+
   if (!isPreviewMode()) return NextResponse.next();
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
