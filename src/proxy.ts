@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { ADMIN_COOKIE, verifyAdminToken } from "@/lib/admin/auth";
 import { COOKIE_NAME, isPreviewMode, verifyToken } from "@/lib/preview/session";
 
 /**
@@ -21,9 +22,22 @@ import { COOKIE_NAME, isPreviewMode, verifyToken } from "@/lib/preview/session";
 const PUBLIC_PATHS = new Set(["/", "/team", "/privacy", "/robots.txt", "/sitemap.xml"]);
 
 export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // The operations backend has its own sign-in, separate from the preview
+  // gate and still in force after launch. Each admin page and action checks
+  // again for itself (`lib/admin/session.ts`); this only saves rendering.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (pathname === "/admin/login") return NextResponse.next();
+    if (verifyAdminToken(request.cookies.get(ADMIN_COOKIE)?.value)) return NextResponse.next();
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   if (!isPreviewMode()) return NextResponse.next();
 
-  const { pathname } = request.nextUrl;
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
   if (verifyToken(request.cookies.get(COOKIE_NAME)?.value)) return NextResponse.next();

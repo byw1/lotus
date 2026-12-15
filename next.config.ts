@@ -59,6 +59,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // PGlite (the local development database) loads its WASM from its own
+  // package directory, so it must not be bundled. `pg` is external by default.
+  serverExternalPackages: ["@electric-sql/pglite"],
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
   },

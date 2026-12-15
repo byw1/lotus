@@ -1,0 +1,70 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { entities, entityOrder } from "@/lib/crm/entities";
+import { currentAdmin } from "@/lib/admin/session";
+
+import { signOut } from "./actions";
+
+export const metadata: Metadata = {
+  title: { default: "Operations", template: "%s — Lotus Festival operations" },
+  robots: { index: false, follow: false },
+};
+
+/**
+ * The operations backend: the festival's CRM, vendor and sponsor lists,
+ * grants tracker and to-do list. Separate chrome from the public site, and
+ * its own sign-in (see `lib/admin/auth.ts`).
+ */
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const admin = await currentAdmin();
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-white">
+      <header className="border-line flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-5 py-3">
+        <Link href="/admin" className="font-display text-xl">
+          Lotus Festival <span className="text-fg-muted">operations</span>
+        </Link>
+        {admin ? (
+          <div className="ml-auto flex items-center gap-4 text-sm">
+            <span className="text-fg-muted">{admin}</span>
+            <form action={signOut}>
+              <button type="submit" className="text-lake underline-offset-4 hover:underline">
+                Sign out
+              </button>
+            </form>
+          </div>
+        ) : null}
+      </header>
+      <div className="flex flex-1 flex-col md:flex-row">
+        {admin ? (
+          <nav
+            aria-label="Operations"
+            className="border-line bg-bg-sunken/40 border-b md:w-56 md:border-r md:border-b-0"
+          >
+            <ul className="flex flex-wrap gap-1 p-3 text-sm md:flex-col">
+              <li>
+                <Link href="/admin" className="hover:bg-lake-soft block rounded-md px-3 py-1.5">
+                  Dashboard
+                </Link>
+              </li>
+              {entityOrder.map((key) => (
+                <li key={key}>
+                  <Link
+                    href={`/admin/${key}`}
+                    className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                  >
+                    {entities[key].plural}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+        <main id="main" className="min-w-0 flex-1 px-5 py-6 md:px-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

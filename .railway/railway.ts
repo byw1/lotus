@@ -3,7 +3,9 @@ import { defineRailway, github, preserve, project, service } from "railway/iac";
 /**
  * The festival site, as Railway infrastructure.
  *
- * One service, no database, no volume, no queue — the site keeps nothing. This
+ * One service, no volume, no queue. The public site keeps nothing; the
+ * operations backend at /admin keeps its records in a Railway Postgres
+ * database, added from the dashboard and referenced by DATABASE_URL below. This
  * file exists so that "how it is deployed" is reviewable in a pull request
  * rather than remembered by whoever clicked through the dashboard, which for a
  * volunteer-run civic site is the difference between a redeploy taking ten
@@ -111,6 +113,17 @@ export default defineRailway(() => {
       RESEND_API_KEY: preserve(),
       EMAIL_FROM: preserve(),
       EMAIL_TO: preserve(),
+
+      /*
+       * The operations backend (/admin). Add the Postgres database in the
+       * Railway dashboard first, then set DATABASE_URL on this service to the
+       * reference `${{Postgres.DATABASE_URL}}`, and set ADMIN_USERS and
+       * ADMIN_SESSION_SECRET. Without them /admin refuses everyone and the
+       * public forms keep working exactly as before. See docs/OPERATIONS.md.
+       */
+      DATABASE_URL: preserve(),
+      ADMIN_USERS: preserve(),
+      ADMIN_SESSION_SECRET: preserve(),
     },
   });
 

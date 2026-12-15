@@ -1,0 +1,163 @@
+import type { Db } from "@/lib/db";
+
+import {
+  seedBooths,
+  seedContacts,
+  seedGrants,
+  seedOrganizations,
+  seedSponsorships,
+  seedTasks,
+} from "./seed-data";
+
+export type SeedReport = Record<
+  "organizations" | "contacts" | "sponsorships" | "booths" | "grants" | "tasks",
+  number
+>;
+
+/**
+ * Load `seed-data.ts`. Idempotent: anything already present (matched by name,
+ * title, or organization + year + type) is left exactly as it is, so running
+ * it again after the board has edited records changes nothing.
+ */
+export async function runSeed(db: Db): Promise<SeedReport> {
+  const report: SeedReport = {
+    organizations: 0,
+    contacts: 0,
+    sponsorships: 0,
+    booths: 0,
+    grants: 0,
+    tasks: 0,
+  };
+
+  for (const org of seedOrganizations) {
+    const inserted = await db.query(
+      `INSERT INTO organizations (name, kind, tags, website, email, address, notes, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (lower(name)) DO NOTHING RETURNING id`,
+      [
+        org.name,
+        org.kind,
+        org.tags,
+        org.website ?? null,
+        org.email ?? null,
+        org.address ?? null,
+        org.notes ?? null,
+        org.source,
+      ],
+    );
+    report.organizations += inserted.length;
+  }
+
+  const ids = new Map(
+    (await db.query<{ id: number; name: string }>("SELECT id, name FROM organizations")).map(
+      (row) => [row.name.toLowerCase(), row.id],
+    ),
+  );
+  const orgId = (name: string) => {
+    const id = ids.get(name.toLowerCase());
+    if (!id) throw new Error(`Seed data refers to an organization that is not in it: ${name}`);
+    return id;
+  };
+
+  for (const contact of seedContacts) {
+    const inserted = await db.query(
+      `INSERT INTO contacts (name, organization_id, title, notes, source)
+       SELECT $1, $2, $3, $4, $5
+       WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE lower(name) = lower($1) AND organization_id = $2)
+       RETURNING id`,
+      [
+        contact.name,
+        orgId(contact.organization),
+        contact.title,
+        contact.notes ?? null,
+        contact.source,
+      ],
+    );
+    report.contacts += inserted.length;
+  }
+
+  for (const s of seedSponsorships) {
+    const inserted = await db.query(
+      `INSERT INTO sponsorships (organization_id, festival_year, level, stage, amount_cents, in_kind_cents,
+         in_kind_description, commission_report, next_step, notes, source)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+       WHERE NOT EXISTS (SELECT 1 FROM sponsorships WHERE organization_id = $1 AND festival_year = $2)
+       RETURNING id`,
+      [
+        orgId(s.organization),
+        s.festival_year,
+        s.level,
+        s.stage,
+        s.amount_cents ?? null,
+        s.in_kind_cents ?? null,
+        s.in_kind_description ?? null,
+        s.commission_report ?? null,
+        s.next_step ?? null,
+        s.notes ?? null,
+        s.source,
+      ],
+    );
+    report.sponsorships += inserted.length;
+  }
+
+  for (const booth of seedBooths) {
+    const inserted = await db.query(
+      `INSERT INTO booths (organization_id, festival_year, booth_type, status, source)
+       SELECT $1, $2, $3, $4, $5
+       WHERE NOT EXISTS (SELECT 1 FROM booths WHERE organization_id = $1 AND festival_year = $2 AND booth_type = $3)
+       RETURNING id`,
+      [
+        orgId(booth.organization),
+        booth.festival_year,
+        booth.booth_type,
+        booth.status,
+        booth.source,
+      ],
+    );
+    report.booths += inserted.length;
+  }
+
+  for (const g of seedGrants) {
+    const inserted = await db.query(
+      `INSERT INTO grants (name, funder_id, kind, status, festival_year, amount_cents, deadline, timing_note,
+         match_required, eligibility, url, next_step, notes, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (lower(name)) DO NOTHING RETURNING id`,
+      [
+        g.name,
+        g.funder ? orgId(g.funder) : null,
+        g.kind,
+        g.status,
+        g.festival_year ?? null,
+        g.amount_cents ?? null,
+        g.deadline ?? null,
+        g.timing_note ?? null,
+        g.match_required ?? null,
+        g.eligibility ?? null,
+        g.url ?? null,
+        g.next_step ?? null,
+        g.notes ?? null,
+        g.source,
+      ],
+    );
+    report.grants += inserted.length;
+  }
+
+  for (const task of seedTasks) {
+    const inserted = await db.query(
+      `INSERT INTO tasks (title, area, due_on, organization_id, notes)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (lower(title)) DO NOTHING RETURNING id`,
+      [
+        task.title,
+        task.area,
+        task.due_on ?? null,
+        task.organization ? orgId(task.organization) : null,
+        task.notes ?? null,
+      ],
+    );
+    report.tasks += inserted.length;
+  }
+
+  return report;
+}

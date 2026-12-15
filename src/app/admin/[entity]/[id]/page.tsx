@@ -1,0 +1,201 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { RecordForm } from "@/components/admin/RecordForm";
+import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
+import { requireAdmin } from "@/lib/admin/session";
+import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
+import { getRecord, organizationOptions, organizationRelations } from "@/lib/crm/repo";
+import { toInputValue } from "@/lib/crm/values";
+import { getDb, type Row } from "@/lib/db";
+
+import { addToCrm, removeRecord, saveRecord } from "../../actions";
+
+export const metadata: Metadata = { title: "Record" };
+
+function title(
+  entity: EntityDef,
+  record: Row,
+  organizations: { id: number; name: string }[],
+): string {
+  const value = record[entity.titleField];
+  if (entity.titleField.endsWith("_id")) {
+    const org =
+      organizations.find((candidate) => candidate.id === Number(value))?.name ?? entity.singular;
+    return record.festival_year ? `${org} · ${record.festival_year}` : org;
+  }
+  return String(value ?? entity.singular);
+}
+
+export default async function RecordPage({ params }: PageProps<"/admin/[entity]/[id]">) {
+  await requireAdmin();
+  const { entity: key, id: idText } = await params;
+  const entity = getEntity(key);
+  const id = Number(idText);
+  if (!entity || !Number.isInteger(id) || id <= 0) notFound();
+
+  const db = await getDb();
+  if (!db) return <NotConfigured />;
+
+  const record = await getRecord(db, entity, id);
+  if (!record) notFound();
+
+  const organizations = await organizationOptions(db);
+  const initial = Object.fromEntries(
+    entity.fields.map((field) => [field.name, toInputValue(field, record[field.name])]),
+  );
+  const here = `/admin/${entity.key}/${id}`;
+
+  return (
+    <div className="grid max-w-5xl gap-10">
+      <div>
+        <p className="text-fg-muted text-sm">
+          <Link href={`/admin/${entity.key}`} className="text-lake hover:underline">
+            {entity.plural}
+          </Link>
+        </p>
+        <PageTitle title={title(entity, record, organizations)} />
+      </div>
+
+      {entity.key === "submissions" ? <Submission record={record} id={id} /> : null}
+
+      <section aria-labelledby="edit" className="grid gap-4">
+        <h2 id="edit" className="sr-only">
+          Edit
+        </h2>
+        <RecordForm
+          fields={entity.fields}
+          initial={initial}
+          organizations={organizations}
+          action={saveRecord.bind(null, entity.key, id, null)}
+          submitLabel="Save changes"
+        />
+      </section>
+
+      {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
+
+      <details className="border-line max-w-md rounded-xl border p-4 text-sm">
+        <summary className="cursor-pointer font-medium">
+          Delete this {entity.singular.toLowerCase()}
+        </summary>
+        <p className="text-fg-muted my-3">
+          This cannot be undone.
+          {entity.key === "organizations"
+            ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
+            : ""}{" "}
+          Consider downloading a CSV first.
+        </p>
+        <form action={removeRecord.bind(null, entity.key, id)}>
+          <button
+            type="submit"
+            className="bg-rose-solid hover:bg-rose-deep rounded-full px-4 py-2 text-white"
+          >
+            Delete permanently
+          </button>
+        </form>
+      </details>
+
+      <p className="text-fg-subtle text-xs">
+        Created {String(record.created_at).slice(0, 10)} · updated{" "}
+        {String(record.updated_at).slice(0, 10)}
+      </p>
+    </div>
+  );
+}
+
+async function Related({ orgId, here }: { orgId: number; here: string }) {
+  const db = await getDb();
+  if (!db) return null;
+  const related = await organizationRelations(db, orgId);
+  const withOrg = (rows: Row[]) => rows.map((row) => ({ ...row, organization_name: undefined }));
+  const add = (key: string, field = "organization_id") =>
+    `/admin/${key}/new?${field}=${orgId}&returnTo=${encodeURIComponent(here)}`;
+
+  const sections: { key: keyof typeof related; entity: EntityDef; href: string }[] = [
+    { key: "contacts", entity: entities.contacts, href: add("contacts") },
+    { key: "sponsorships", entity: entities.sponsorships, href: add("sponsorships") },
+    { key: "booths", entity: entities.booths, href: add("booths") },
+    { key: "activities", entity: entities.activities, href: add("activities") },
+    { key: "tasks", entity: entities.tasks, href: add("tasks") },
+    { key: "grants", entity: entities.grants, href: add("grants", "funder_id") },
+  ];
+
+  return (
+    <div className="grid gap-8">
+      {sections.map(({ key, entity, href }) => (
+        <section key={key} aria-labelledby={`rel-${key}`} className="grid gap-3">
+          <div className="flex items-center justify-between gap-4">
+            <h2 id={`rel-${key}`} className="text-xl font-medium">
+              {entity.plural}
+            </h2>
+            <ButtonLink href={href} quiet>
+              Add {entity.singular.toLowerCase()}
+            </ButtonLink>
+          </div>
+          <RecordTable
+            entity={{
+              ...entity,
+              fields: entity.fields.filter((field) => field.type !== "organization"),
+            }}
+            rows={withOrg(related[key])}
+          />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Submission({ record, id }: { record: Row; id: number }) {
+  const payload = (
+    typeof record.payload === "string" ? JSON.parse(record.payload) : record.payload
+  ) as Record<string, unknown>;
+  return (
+    <section aria-labelledby="sub" className="grid gap-4">
+      <h2 id="sub" className="text-xl font-medium">
+        What they sent
+      </h2>
+      <dl className="border-line grid gap-x-6 gap-y-2 rounded-xl border p-4 text-sm sm:grid-cols-[12rem_1fr]">
+        {Object.entries(payload).map(([key, value]) => (
+          <div key={key} className="contents">
+            <dt className="text-fg-muted">{key}</dt>
+            <dd className="break-words whitespace-pre-wrap">
+              {Array.isArray(value)
+                ? value.join(", ")
+                : typeof value === "boolean"
+                  ? value
+                    ? "Yes"
+                    : "No"
+                  : String(value ?? "")}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {record.status === "added" && record.organization_id ? (
+        <p className="text-sm">
+          Already in the CRM:{" "}
+          <Link
+            className="text-lake underline"
+            href={`/admin/organizations/${record.organization_id}`}
+          >
+            open the organization
+          </Link>
+          .
+        </p>
+      ) : (
+        <form action={addToCrm.bind(null, id)}>
+          <button
+            type="submit"
+            className="bg-lake-solid hover:bg-lake-deep rounded-full px-5 py-2 text-sm font-medium text-white"
+          >
+            Add to CRM
+          </button>
+          <p className="text-fg-muted mt-2 text-xs">
+            Creates or matches the organization, adds the person as a contact, and for vendor, food
+            and sponsor forms opens a booth or sponsorship for this year&rsquo;s festival.
+          </p>
+        </form>
+      )}
+    </section>
+  );
+}

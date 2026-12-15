@@ -192,6 +192,8 @@ this README:
 | `npm run format:check` | Prettier, check only — this is what CI runs |
 | `npm test` | `node:test` over `tests/**/*.test.ts` |
 | `npm run test:watch` | The same, in watch mode |
+| `npm run db:seed` | Create the operations database tables and load the publicly sourced starting data. Safe to re-run |
+| `npm run admin:hash -- you@example.org` | Make an `ADMIN_USERS` entry for one person's `/admin` sign-in |
 
 CI (`.github/workflows/ci.yml`) runs format-check, lint, typecheck, test and
 build on every push and pull request, plus `npm audit --audit-level=high` and a
@@ -211,6 +213,7 @@ session's crypto, the form schemas, and the spam heuristics.
 | --- | --- |
 | [`docs/REUSE.md`](docs/REUSE.md) | **Building something else.** What is worth taking, what it cost, and what not to copy |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the thing is built and why — the gate, the form pipeline, the design system, the procedural scenes |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | **For the board.** The `/admin` back office: sponsors, vendors, contacts, grants and tasks, and how to deploy it |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Vercel, Railway and plain Node, every environment variable, and the launch checklist |
 | [`docs/CONTENT.md`](docs/CONTENT.md) | For the festival committee: how to change the country, the dates, the program, the FAQ, the photographs |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Where every fact came from, and where the sources contradict each other |

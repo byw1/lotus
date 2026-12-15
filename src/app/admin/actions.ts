@@ -1,0 +1,163 @@
+"use server";
+
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+
+import { site } from "@/config/site";
+import {
+  ADMIN_COOKIE,
+  ADMIN_MAX_AGE_SECONDS,
+  checkCredentials,
+  createAdminToken,
+  isAdminConfigured,
+} from "@/lib/admin/auth";
+import { requireAdmin } from "@/lib/admin/session";
+import { entities, getEntity } from "@/lib/crm/entities";
+import { createRecord, deleteRecord, updateRecord } from "@/lib/crm/repo";
+import { addSubmissionToCrm } from "@/lib/crm/submissions";
+import { parseRecord } from "@/lib/crm/values";
+import { getDb } from "@/lib/db";
+import { clientKey, limits, rateLimit } from "@/lib/rate-limit";
+
+/**
+ * Every write the operations backend can perform.
+ *
+ * Each action calls `requireAdmin()` itself. Server Actions are POSTs to the
+ * page they live on and `proxy.ts` matching does not reliably cover them, so
+ * an action that trusted the proxy would be an action with no check at all.
+ */
+
+export type AdminFormState = {
+  status: "idle" | "error";
+  message?: string;
+  errors?: Record<string, string>;
+  values?: Record<string, string>;
+};
+
+export async function signIn(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const email = String(formData.get("email") ?? "");
+  const password = String(formData.get("password") ?? "");
+
+  if (!isAdminConfigured()) {
+    return {
+      status: "error",
+      message: "Sign-in is not set up on this server yet. See docs/OPERATIONS.md.",
+      values: { email },
+    };
+  }
+
+  const ip = clientKey(await headers());
+  const limited = await rateLimit(`admin-login:${ip}`, limits.previewLogin);
+  if (!limited.success) {
+    return {
+      status: "error",
+      message: "Too many attempts. Wait a minute and try again.",
+      values: { email },
+    };
+  }
+
+  const account = checkCredentials(email, password);
+  const token = account ? createAdminToken(account) : null;
+  if (!token) {
+    return {
+      status: "error",
+      message: "That email and password do not match an account.",
+      values: { email },
+    };
+  }
+
+  const jar = await cookies();
+  jar.set(ADMIN_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+    maxAge: ADMIN_MAX_AGE_SECONDS,
+  });
+  redirect("/admin");
+}
+
+export async function signOut(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(ADMIN_COOKIE);
+  redirect("/admin/login");
+}
+
+async function dbOrThrow() {
+  const db = await getDb();
+  if (!db) throw new Error("The database is not configured.");
+  return db;
+}
+
+function echo(formData: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of formData.entries()) {
+    if (typeof value === "string" && !key.startsWith("$ACTION")) out[key] = value;
+  }
+  return out;
+}
+
+/** Create (id null) or update a record of any entity. Bound on the server. */
+export async function saveRecord(
+  entityKey: string,
+  id: number | null,
+  returnTo: string | null,
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  await requireAdmin();
+  const entity = getEntity(entityKey);
+  if (!entity) return { status: "error", message: "Unknown record type." };
+
+  const parsed = parseRecord(entity, formData);
+  if (!parsed.ok) {
+    return {
+      status: "error",
+      message: "Please check the highlighted fields.",
+      errors: parsed.errors,
+      values: echo(formData),
+    };
+  }
+
+  const db = await dbOrThrow();
+  let savedId = id;
+  try {
+    if (id === null) savedId = await createRecord(db, entity, parsed.values);
+    else await updateRecord(db, entity, id, parsed.values);
+  } catch (error) {
+    const duplicate = error instanceof Error && /duplicate key|unique/i.test(error.message);
+    console.error("[admin] save failed", error);
+    return {
+      status: "error",
+      message: duplicate
+        ? `There is already a ${entity.singular.toLowerCase()} with that name.`
+        : "That could not be saved. Please try again.",
+      values: echo(formData),
+    };
+  }
+
+  revalidatePath("/admin", "layout");
+  redirect(
+    returnTo && returnTo.startsWith("/admin") ? returnTo : `/admin/${entity.key}/${savedId}`,
+  );
+}
+
+export async function removeRecord(entityKey: string, id: number): Promise<void> {
+  await requireAdmin();
+  const entity = getEntity(entityKey);
+  if (!entity) return;
+  await deleteRecord(await dbOrThrow(), entity, id);
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/${entity.key}`);
+}
+
+export async function addToCrm(submissionId: number): Promise<void> {
+  await requireAdmin();
+  const orgId = await addSubmissionToCrm(await dbOrThrow(), submissionId, site.year);
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/${entities.organizations.key}/${orgId}`);
+}

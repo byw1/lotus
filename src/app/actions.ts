@@ -8,6 +8,7 @@ import {
   sendSubmissionNotification,
   subscribeToNewsletter,
 } from "@/lib/email";
+import { recordSubmission } from "@/lib/crm/submissions";
 import type { FormState } from "@/lib/form-state";
 import { clientKey, limits, rateLimit } from "@/lib/rate-limit";
 import { checkSubmission } from "@/lib/spam";
@@ -196,8 +197,17 @@ export async function submitApplication(
     return { status: "success", message: SILENT_SUCCESS };
   }
 
-  const notification = await sendSubmissionNotification(kind, data);
-  if (!notification.ok) {
+  /*
+   * Emailed to the committee and, when the operations database is
+   * configured, also stored in its website inbox. Either one means the
+   * festival has the application, so only both failing is an error.
+   * `recordSubmission` never throws and is a no-op without a database.
+   */
+  const [notification, stored] = await Promise.all([
+    sendSubmissionNotification(kind, data),
+    recordSubmission(kind, data),
+  ]);
+  if (!notification.ok && !stored) {
     return { status: "error", message: GENERIC_ERROR, values: echoValues(raw) };
   }
 
