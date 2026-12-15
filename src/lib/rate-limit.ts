@@ -195,4 +195,6 @@ export const limits = {
   previewLogin: { limit: 8, windowMs: 60_000 },
   newsletter: { limit: 5, windowMs: 60_000 },
   application: { limit: 6, windowMs: 10 * 60_000 },
+  /** Each draft is a paid Claude API call. */
+  askClaude: { limit: 20, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitOptions>;

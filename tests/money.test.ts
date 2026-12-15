@@ -78,6 +78,13 @@ describe("money", () => {
     assert.equal(first.done, 1);
     assert.equal(first.done_on, "2027-07-11");
     assert.equal(first.proof, "photo link");
+
+    const logged = await db.query<{ action: string; author: string | null; batch: string | null }>(
+      "SELECT action, author, batch FROM changes WHERE table_name = 'sponsor_benefits' ORDER BY id",
+    );
+    assert.equal(logged.filter((change) => change.action === "create").length, added + 1);
+    assert.ok(logged.slice(0, added).every((change) => change.batch && change.author === null));
+    assert.equal(logged.at(-1)?.action, "update");
   });
 
   it("refuses an acknowledgment letter until the facts are on file, then writes one", async () => {

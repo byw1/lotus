@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { site } from "@/config/site";
-import { requireAdmin } from "@/lib/admin/session";
+import { requireAdmin, requireRole, RoleError } from "@/lib/admin/session";
 import {
   addBenefit,
   addDefaultPacket,
@@ -44,22 +44,32 @@ function text(formData: FormData, name: string, max = 500): string | null {
 
 const refresh = () => revalidatePath("/admin", "layout");
 
+/** The signed-in email if they may edit; otherwise back to the dashboard with why. */
+async function editor(): Promise<string> {
+  try {
+    return await requireRole("editor");
+  } catch (error) {
+    if (error instanceof RoleError) redirect(`/admin?done=${encodeURIComponent(error.message)}`);
+    throw error;
+  }
+}
+
 export async function fillTierBenefits(sponsorshipId: number): Promise<void> {
-  await requireAdmin();
-  await addTierBenefits(await dbOrThrow(), sponsorshipId);
+  const author = await editor();
+  await addTierBenefits(await dbOrThrow(), sponsorshipId, author);
   refresh();
 }
 
 export async function addCustomBenefit(sponsorshipId: number, formData: FormData): Promise<void> {
-  await requireAdmin();
+  const author = await editor();
   const item = text(formData, "item", 200);
   if (!item) return;
-  await addBenefit(await dbOrThrow(), sponsorshipId, item, text(formData, "detail"));
+  await addBenefit(await dbOrThrow(), sponsorshipId, item, text(formData, "detail"), author);
   refresh();
 }
 
 export async function toggleBenefit(id: number, formData: FormData): Promise<void> {
-  await requireAdmin();
+  const author = await editor();
   const db = await dbOrThrow();
   if (!(await benefitOwner(db, id))) return;
   await setBenefitDone(
@@ -68,41 +78,42 @@ export async function toggleBenefit(id: number, formData: FormData): Promise<voi
     formData.get("done") === "1",
     today(),
     text(formData, "proof", 2000),
+    author,
   );
   refresh();
 }
 
 export async function removeBenefit(id: number): Promise<void> {
-  await requireAdmin();
-  await deleteBenefit(await dbOrThrow(), id);
+  const author = await editor();
+  await deleteBenefit(await dbOrThrow(), id, author);
   refresh();
 }
 
 export async function fillDefaultPacket(grantId: number): Promise<void> {
-  await requireAdmin();
-  await addDefaultPacket(await dbOrThrow(), grantId);
+  const author = await editor();
+  await addDefaultPacket(await dbOrThrow(), grantId, author);
   refresh();
 }
 
 export async function addCustomPacketItem(grantId: number, formData: FormData): Promise<void> {
-  await requireAdmin();
+  const author = await editor();
   const item = text(formData, "item", 200);
   if (!item) return;
-  await addPacketItem(await dbOrThrow(), grantId, item, text(formData, "link", 2000));
+  await addPacketItem(await dbOrThrow(), grantId, item, text(formData, "link", 2000), author);
   refresh();
 }
 
 export async function savePacketItem(id: number, formData: FormData): Promise<void> {
-  await requireAdmin();
+  const author = await editor();
   const db = await dbOrThrow();
   if (!(await packetItemOwner(db, id))) return;
-  await setPacketItem(db, id, formData.get("done") === "on", text(formData, "link", 2000));
+  await setPacketItem(db, id, formData.get("done") === "on", text(formData, "link", 2000), author);
   refresh();
 }
 
 export async function removePacketItem(id: number): Promise<void> {
-  await requireAdmin();
-  await deletePacketItem(await dbOrThrow(), id);
+  const author = await editor();
+  await deletePacketItem(await dbOrThrow(), id, author);
   refresh();
 }
 

@@ -1,4 +1,4 @@
-import { NOW, type Db, type Row } from "@/lib/db";
+import type { Db, Row, Statement } from "@/lib/db";
 
 import {
   benefitsForLevel,
@@ -6,7 +6,41 @@ import {
   DEFAULT_PACKET_ITEMS,
   reminderWindow,
 } from "./entities-money";
+import { entities } from "./entities";
+import { createRecord, deleteRecord, updateRecord } from "./repo";
 import { formatMoney } from "./values";
+
+/**
+ * Insert many checklist rows in one round trip, each with its own entry in
+ * the change history under one batch id, so undo can take back the whole
+ * fill. Used instead of `createRecord` per row to stay well inside D1's limit
+ * on queries per request.
+ */
+function insertLogged(
+  table: string,
+  parentColumn: string,
+  parentId: number,
+  rows: Record<string, unknown>[],
+  author: string | null | undefined,
+  batch: string,
+): Statement[] {
+  return rows.flatMap((row) => {
+    const values: Record<string, unknown> = { [parentColumn]: parentId, ...row };
+    const columns = Object.keys(values);
+    return [
+      {
+        text: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+        params: columns.map((column) => values[column]),
+      },
+      {
+        text: `INSERT INTO changes (table_name, record_id, action, label, before, after, author, batch)
+               VALUES ($1, (SELECT id FROM ${table} WHERE ${parentColumn} = $2 AND lower(item) = lower($3)),
+                       'create', $3, NULL, $4, $5, $6)`,
+        params: [table, parentId, row.item, JSON.stringify(values), author ?? null, batch],
+      },
+    ];
+  });
+}
 
 /**
  * Reads and writes for the money workstream: sponsor benefit checklists,
@@ -42,7 +76,11 @@ export async function listBenefits(db: Db, sponsorshipId: number): Promise<Benef
  * list (by name) are left alone, so running it again after a tier change only
  * adds what is new. Returns how many were added.
  */
-export async function addTierBenefits(db: Db, sponsorshipId: number): Promise<number> {
+export async function addTierBenefits(
+  db: Db,
+  sponsorshipId: number,
+  author?: string | null,
+): Promise<number> {
   const [sponsorship] = await db.query<{ level: string }>(
     "SELECT level FROM sponsorships WHERE id = $1",
     [sponsorshipId],
@@ -55,10 +93,18 @@ export async function addTierBenefits(db: Db, sponsorshipId: number): Promise<nu
     (template) => !have.has(template.item.toLowerCase()),
   );
   await db.batch(
-    fresh.map((template, index) => ({
-      text: "INSERT INTO sponsor_benefits (sponsorship_id, item, detail, sort) VALUES ($1, $2, $3, $4)",
-      params: [sponsorshipId, template.item, template.detail, start + index + 1],
-    })),
+    insertLogged(
+      "sponsor_benefits",
+      "sponsorship_id",
+      sponsorshipId,
+      fresh.map((template, index) => ({
+        item: template.item,
+        detail: template.detail,
+        sort: start + index + 1,
+      })),
+      author,
+      `benefits-${sponsorshipId}-${Date.now()}`,
+    ),
   );
   return fresh.length;
 }
@@ -68,12 +114,16 @@ export async function addBenefit(
   sponsorshipId: number,
   item: string,
   detail: string | null,
+  author?: string | null,
 ): Promise<void> {
-  await db.query(
-    `INSERT INTO sponsor_benefits (sponsorship_id, item, detail, sort)
-     VALUES ($1, $2, $3, (SELECT COALESCE(max(sort), 0) + 1 FROM sponsor_benefits WHERE sponsorship_id = $1))
-     ON CONFLICT DO NOTHING`,
-    [sponsorshipId, item, detail],
+  const existing = await listBenefits(db, sponsorshipId);
+  if (existing.some((benefit) => benefit.item.toLowerCase() === item.toLowerCase())) return;
+  const sort = existing.reduce((max, benefit) => Math.max(max, benefit.sort), 0) + 1;
+  await createRecord(
+    db,
+    entities.benefits,
+    { sponsorship_id: sponsorshipId, item, detail, sort },
+    author,
   );
 }
 
@@ -84,16 +134,19 @@ export async function setBenefitDone(
   done: boolean,
   today: string,
   proof?: string | null,
+  author?: string | null,
 ): Promise<void> {
-  await db.query(
-    `UPDATE sponsor_benefits SET done = $1, done_on = $2, proof = COALESCE($3, proof), updated_at = ${NOW}
-     WHERE id = $4`,
-    [done ? 1 : 0, done ? today : null, proof ?? null, id],
+  await updateRecord(
+    db,
+    entities.benefits,
+    id,
+    { done: done ? 1 : 0, done_on: done ? today : null, ...(proof ? { proof } : {}) },
+    author,
   );
 }
 
-export async function deleteBenefit(db: Db, id: number): Promise<void> {
-  await db.query("DELETE FROM sponsor_benefits WHERE id = $1", [id]);
+export async function deleteBenefit(db: Db, id: number, author?: string | null): Promise<void> {
+  await deleteRecord(db, entities.benefits, id, author);
 }
 
 /** Which sponsorship a benefit belongs to, so actions can send people back there. */
@@ -226,27 +279,39 @@ export async function listPacket(db: Db, grantId: number): Promise<PacketItem[]>
   );
 }
 
-export async function addDefaultPacket(db: Db, grantId: number): Promise<number> {
+export async function addDefaultPacket(
+  db: Db,
+  grantId: number,
+  author?: string | null,
+): Promise<number> {
   const existing = await listPacket(db, grantId);
   const have = new Set(existing.map((item) => item.item.toLowerCase()));
   const start = existing.reduce((max, item) => Math.max(max, item.sort), 0);
   const fresh = DEFAULT_PACKET_ITEMS.filter((item) => !have.has(item.toLowerCase()));
   await db.batch(
-    fresh.map((item, index) => ({
-      text: "INSERT INTO grant_packet_items (grant_id, item, sort) VALUES ($1, $2, $3)",
-      params: [grantId, item, start + index + 1],
-    })),
+    insertLogged(
+      "grant_packet_items",
+      "grant_id",
+      grantId,
+      fresh.map((item, index) => ({ item, sort: start + index + 1 })),
+      author,
+      `packet-${grantId}-${Date.now()}`,
+    ),
   );
   return fresh.length;
 }
 
-export async function addPacketItem(db: Db, grantId: number, item: string, link: string | null) {
-  await db.query(
-    `INSERT INTO grant_packet_items (grant_id, item, link, sort)
-     VALUES ($1, $2, $3, (SELECT COALESCE(max(sort), 0) + 1 FROM grant_packet_items WHERE grant_id = $1))
-     ON CONFLICT DO NOTHING`,
-    [grantId, item, link],
-  );
+export async function addPacketItem(
+  db: Db,
+  grantId: number,
+  item: string,
+  link: string | null,
+  author?: string | null,
+) {
+  const existing = await listPacket(db, grantId);
+  if (existing.some((row) => row.item.toLowerCase() === item.toLowerCase())) return;
+  const sort = existing.reduce((max, row) => Math.max(max, row.sort), 0) + 1;
+  await createRecord(db, entities.packet, { grant_id: grantId, item, link, sort }, author);
 }
 
 export async function setPacketItem(
@@ -254,15 +319,13 @@ export async function setPacketItem(
   id: number,
   done: boolean,
   link: string | null,
+  author?: string | null,
 ): Promise<void> {
-  await db.query(
-    `UPDATE grant_packet_items SET done = $1, link = $2, updated_at = ${NOW} WHERE id = $3`,
-    [done ? 1 : 0, link, id],
-  );
+  await updateRecord(db, entities.packet, id, { done: done ? 1 : 0, link }, author);
 }
 
-export async function deletePacketItem(db: Db, id: number): Promise<void> {
-  await db.query("DELETE FROM grant_packet_items WHERE id = $1", [id]);
+export async function deletePacketItem(db: Db, id: number, author?: string | null): Promise<void> {
+  await deleteRecord(db, entities.packet, id, author);
 }
 
 export async function packetItemOwner(db: Db, id: number): Promise<number | null> {

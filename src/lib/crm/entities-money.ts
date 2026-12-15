@@ -100,7 +100,7 @@ export const BUDGET_STATUSES = o(
   ["cancelled", "Cancelled"],
 );
 
-export type MoneyEntityKey = "budget";
+export type MoneyEntityKey = "budget" | "benefits" | "packet";
 
 export const moneyEntities: Record<MoneyEntityKey, EntityDef> = {
   budget: {
@@ -161,6 +161,48 @@ export const moneyEntities: Record<MoneyEntityKey, EntityDef> = {
         type: "textarea",
         hint: "The invoice, receipt, quote or board vote this number comes from.",
       },
+    ],
+  },
+  // The two checklists. They are edited on their sponsorship's or grant's
+  // page, not from the nav; they are entities so their edits land in Recent
+  // changes and can be undone like any other record.
+  benefits: {
+    key: "benefits",
+    table: "sponsor_benefits",
+    singular: "Sponsor benefit",
+    plural: "Sponsor benefits",
+    description:
+      "What each sponsor was promised and whether it was delivered. Edit them on the sponsorship's page.",
+    titleField: "item",
+    search: ["item", "detail", "proof"],
+    orderBy: "t.sponsorship_id DESC, t.sort, t.id",
+    noCreate: true,
+    fields: [
+      { name: "item", label: "Benefit", type: "text", required: true, list: true },
+      { name: "detail", label: "Detail", type: "text", list: true },
+      { name: "done", label: "Delivered", type: "bool", list: true },
+      { name: "done_on", label: "Delivered on", type: "date", list: true },
+      { name: "proof", label: "Proof", type: "textarea" },
+      { name: "sponsorship_id", label: "Sponsorship number", type: "text", required: true },
+      { name: "sort", label: "Order", type: "text" },
+    ],
+  },
+  packet: {
+    key: "packet",
+    table: "grant_packet_items",
+    singular: "Packet item",
+    plural: "Grant packet items",
+    description: "What each grant application needs. Edit them on the grant's page.",
+    titleField: "item",
+    search: ["item", "link"],
+    orderBy: "t.grant_id DESC, t.sort, t.id",
+    noCreate: true,
+    fields: [
+      { name: "item", label: "Item", type: "text", required: true, list: true },
+      { name: "done", label: "Ready", type: "bool", list: true },
+      { name: "link", label: "Link", type: "text", list: true },
+      { name: "grant_id", label: "Grant number", type: "text", required: true },
+      { name: "sort", label: "Order", type: "text" },
     ],
   },
 };

@@ -3,24 +3,47 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActivityForm } from "@/components/admin/ActivityForm";
+import { AskClaude } from "@/components/admin/AskClaude";
+import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
 import { GrantMoney } from "@/components/admin/money/GrantMoney";
 import { SponsorshipMoney } from "@/components/admin/money/SponsorshipMoney";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
+import { hasRole } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
+import { isClaudeConfigured, type AskKind } from "@/lib/ai/claude";
 import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
+import { listChanges } from "@/lib/crm/history";
 import { getRecord, organizationOptions, organizationRelations } from "@/lib/crm/repo";
 import { toInputValue } from "@/lib/crm/values";
 import { getDb, type Row } from "@/lib/db";
 
-import { addToCrm, logActivity, removeRecord, saveRecord } from "../../actions";
+import {
+  addToCrm,
+  askClaudeAbout,
+  logActivity,
+  removeRecord,
+  saveRecord,
+  undoLastChange,
+} from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
 
 function laToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
 }
+
+/** Which Claude drafts make sense on which kind of record. */
+const ASK: Partial<Record<string, AskKind[]>> = {
+  organizations: ["brief", "follow_up", "from_email"],
+  sponsorships: ["brief", "follow_up"],
+  booths: ["brief", "follow_up"],
+  contacts: ["brief", "follow_up"],
+  grants: ["brief", "grant_answer"],
+  answers: ["grant_answer"],
+  tasks: ["brief"],
+};
 
 function title(
   entity: EntityDef,
@@ -37,7 +60,7 @@ function title(
 }
 
 export default async function RecordPage({ params }: PageProps<"/admin/[entity]/[id]">) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { entity: key, id: idText } = await params;
   const entity = getEntity(key);
   const id = Number(idText);
@@ -50,6 +73,7 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
   if (!record) notFound();
 
   const organizations = await organizationOptions(db);
+  const changes = await listChanges(db, { table: entity.table, recordId: id, limit: 50 });
   const initial = Object.fromEntries(
     entity.fields.map((field) => [field.name, toInputValue(field, record[field.name])]),
   );
@@ -77,6 +101,14 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         </section>
       ) : null}
 
+      {isClaudeConfigured() && ASK[entity.key] && hasRole(admin, "editor") ? (
+        <AskClaude
+          kinds={ASK[entity.key]!}
+          ask={askClaudeAbout.bind(null, entity.key, id)}
+          logIt={entity.key === "organizations" ? logActivity.bind(null, id) : undefined}
+        />
+      ) : null}
+
       {entity.key === "answers" ? <AnswerPreview body={String(record.body ?? "")} /> : null}
 
       {entity.key === "sponsorships" ? <SponsorshipMoney db={db} record={record} /> : null}
@@ -97,26 +129,37 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
 
       {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
 
-      <details className="border-line max-w-md rounded-xl border p-4 text-sm">
-        <summary className="cursor-pointer font-medium">
-          Delete this {entity.singular.toLowerCase()}
+      <details className="grid gap-3">
+        <summary className="cursor-pointer text-xl font-medium">
+          History <span className="text-fg-muted text-sm font-normal">· {changes.length}</span>
         </summary>
-        <p className="text-fg-muted my-3">
-          This cannot be undone.
-          {entity.key === "organizations"
-            ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
-            : ""}{" "}
-          Consider downloading a CSV first.
-        </p>
-        <form action={removeRecord.bind(null, entity.key, id)}>
-          <button
-            type="submit"
-            className="bg-rose-solid hover:bg-rose-deep rounded-full px-4 py-2 text-white"
-          >
-            Delete permanently
-          </button>
-        </form>
+        <div className="mt-3">
+          <ChangeList changes={changes} undo={undoLastChange} showRecord={false} />
+        </div>
       </details>
+
+      {hasRole(admin, "admin") ? (
+        <details className="border-line max-w-md rounded-xl border p-4 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Delete this {entity.singular.toLowerCase()}
+          </summary>
+          <p className="text-fg-muted my-3">
+            You can undo this from Recent changes.
+            {entity.key === "organizations"
+              ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
+              : ""}{" "}
+            Consider downloading a CSV first.
+          </p>
+          <form action={removeRecord.bind(null, entity.key, id)}>
+            <button
+              type="submit"
+              className="bg-rose-solid hover:bg-rose-deep rounded-full px-4 py-2 text-white"
+            >
+              Delete permanently
+            </button>
+          </form>
+        </details>
+      ) : null}
 
       <p className="text-fg-subtle text-xs">
         Created {String(record.created_at).slice(0, 10)} · updated{" "}
