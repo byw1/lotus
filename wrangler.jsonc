@@ -13,7 +13,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "lotus-festival",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -35,6 +35,13 @@
       "database_name": "lotus-festival",
     },
   ],
+
+  /*
+   * OAuth tokens and registered clients for the Claude connector (/mcp), used
+   * by @cloudflare/workers-oauth-provider in worker.ts. Created on the first
+   * deploy, like the database.
+   */
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
 
   /*
    * Files attached to records: vendor permits, insurance certificates,

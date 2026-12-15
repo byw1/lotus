@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 
+import { hasRole } from "@/lib/admin/auth";
 import { currentAdmin } from "@/lib/admin/session";
 import { getEntity } from "@/lib/crm/entities";
 import { getDb } from "@/lib/db";
@@ -30,6 +31,12 @@ export async function POST(request: Request) {
         );
 
   if (!admin) return reply(401, "Your session has ended. Sign in again.", "/admin/login");
+  if (!hasRole(admin, "editor")) {
+    return reply(
+      403,
+      "Your account can look but not change things. Ask an admin for editor access.",
+    );
+  }
   // Same-origin only: the session cookie is SameSite=strict, and this is the belt to its braces.
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return reply(403, "Refused.");

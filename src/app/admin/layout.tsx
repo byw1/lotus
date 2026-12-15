@@ -2,9 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { entities, entityOrder } from "@/lib/crm/entities";
+import { roleOf } from "@/lib/admin/auth";
 import { currentAdmin } from "@/lib/admin/session";
+import { getDb } from "@/lib/db";
 
-import { signOut } from "./actions";
+import { CommandPalette } from "@/components/admin/CommandPalette";
+import { Flash } from "@/components/admin/Flash";
+
+import { deleteView, quickFind, signOut, type QuickHit } from "./actions";
 
 export const metadata: Metadata = {
   title: { default: "Operations", template: "%s — Lotus Festival operations" },
@@ -16,8 +21,48 @@ export const metadata: Metadata = {
  * grants tracker and to-do list. Separate chrome from the public site, and
  * its own sign-in (see `lib/admin/auth.ts`).
  */
+/** The palette's fixed commands: every list and board, and every "new" form. */
+function paletteCommands(): QuickHit[] {
+  const boards: QuickHit[] = (["sponsorships", "booths", "grants", "tasks"] as const).map(
+    (key) => ({
+      href: `/admin/board/${key}`,
+      label: `${entities[key].plural} board`,
+      detail: "",
+      group: "Board",
+    }),
+  );
+  const lists: QuickHit[] = entityOrder.map((key) => ({
+    href: `/admin/${key}`,
+    label: entities[key].plural,
+    detail: "",
+    group: "List",
+  }));
+  const creates: QuickHit[] = entityOrder
+    .filter((key) => !entities[key].noCreate)
+    .map((key) => ({
+      href: `/admin/${key}/new`,
+      label: `New ${entities[key].singular.toLowerCase()}`,
+      detail: "",
+      group: "Create",
+    }));
+  return [
+    { href: "/admin", label: "Dashboard", detail: "", group: "Page" },
+    ...boards,
+    ...lists,
+    ...creates,
+  ];
+}
+
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const admin = await currentAdmin();
+  const db = admin ? await getDb() : null;
+  const views = db
+    ? await db
+        .query<{ id: number; name: string; href: string }>(
+          "SELECT id, name, href FROM saved_views ORDER BY lower(name)",
+        )
+        .catch(() => [])
+    : [];
 
   return (
     <div className="flex min-h-dvh flex-col bg-white">
@@ -41,7 +86,11 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         ) : null}
         {admin ? (
           <div className="ml-auto flex items-center gap-4 text-sm">
-            <span className="text-fg-muted">{admin}</span>
+            <CommandPalette commands={paletteCommands()} find={quickFind} />
+            <span className="text-fg-muted">
+              {admin}
+              {roleOf(admin) === "admin" ? "" : ` · ${roleOf(admin)}`}
+            </span>
             <form action={signOut}>
               <button type="submit" className="text-lake underline-offset-4 hover:underline">
                 Sign out
@@ -56,7 +105,15 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
             aria-label="Operations"
             className="border-line bg-bg-sunken/40 border-b md:w-56 md:border-r md:border-b-0"
           >
-            <ul className="flex flex-wrap gap-1 p-3 text-sm md:flex-col">
+            {/* On a phone the menu folds behind one button; no script needed. */}
+            <input id="admin-nav-toggle" type="checkbox" className="peer sr-only md:hidden" />
+            <label
+              htmlFor="admin-nav-toggle"
+              className="flex cursor-pointer items-center justify-between px-5 py-3 text-sm font-medium peer-focus-visible:outline md:hidden"
+            >
+              Menu <span aria-hidden="true">☰</span>
+            </label>
+            <ul className="hidden flex-col gap-1 px-3 pb-3 text-sm peer-checked:flex md:flex md:pt-3">
               <li>
                 <Link href="/admin" className="hover:bg-lake-soft block rounded-md px-3 py-1.5">
                   Dashboard
@@ -80,6 +137,30 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
               ))}
               <li>
                 <Link
+                  href="/admin/history"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Recent changes
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/admin/duplicates"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Possible duplicates
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/admin/rollover"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Start next year
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/admin/vendors/missing"
                   className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
                 >
@@ -94,6 +175,28 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   Booth map
                 </Link>
               </li>
+              {views.length ? (
+                <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
+              ) : null}
+              {views.map((view) => (
+                <li key={`view-${view.id}`} className="group flex items-center">
+                  <Link
+                    href={view.href}
+                    className="hover:bg-lake-soft block flex-1 truncate rounded-md px-3 py-1.5"
+                  >
+                    ★ {view.name}
+                  </Link>
+                  <form action={deleteView.bind(null, view.id)}>
+                    <button
+                      type="submit"
+                      aria-label={`Remove saved view ${view.name}`}
+                      className="text-fg-subtle hover:text-rose-deep px-2 opacity-0 group-hover:opacity-100 focus:opacity-100"
+                    >
+                      ×
+                    </button>
+                  </form>
+                </li>
+              ))}
               <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>
@@ -109,6 +212,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </nav>
         ) : null}
         <main id="main" className="min-w-0 flex-1 px-5 py-6 md:px-8">
+          <Flash />
           {children}
         </main>
       </div>

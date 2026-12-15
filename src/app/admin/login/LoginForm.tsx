@@ -4,7 +4,7 @@ import { useActionState } from "react";
 
 import { signIn, type AdminFormState } from "../actions";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState<AdminFormState, FormData>(signIn, {
     status: "idle",
   });
@@ -12,6 +12,7 @@ export function LoginForm() {
     "w-full rounded-lg border border-line bg-white px-3 py-2 text-[15px] focus:border-lake";
   return (
     <form action={action} className="grid gap-4">
+      <input type="hidden" name="next" value={next} />
       {state.message ? (
         <p role="alert" className="border-rose/40 bg-rose/5 rounded-lg border px-4 py-3 text-sm">
           {state.message}

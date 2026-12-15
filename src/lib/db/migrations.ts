@@ -249,4 +249,38 @@ INSERT INTO booth_requirements (booth_id, kind, status, notes)
   FROM booths;
 `,
   },
+  {
+    // Shared core (050-059): a change history with undo.
+    id: "050_history",
+    sql: `
+CREATE TABLE changes (
+  id          INTEGER PRIMARY KEY,
+  table_name  text NOT NULL,
+  record_id   integer NOT NULL,
+  action      text NOT NULL,
+  label       text,
+  before      text,
+  after       text,
+  author      text,
+  undone_at   text,
+  batch       text,
+  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX changes_record_idx ON changes (table_name, record_id);
+CREATE INDEX changes_created_idx ON changes (created_at);
+CREATE INDEX changes_batch_idx ON changes (batch);
+`,
+  },
+  {
+    id: "051_saved_views",
+    sql: `
+CREATE TABLE saved_views (
+  id          INTEGER PRIMARY KEY,
+  name        text NOT NULL,
+  href        text NOT NULL,
+  author      text,
+  created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+`,
+  },
 ];

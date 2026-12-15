@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireAdmin } from "@/lib/admin/session";
+import { RoleError, requireRole } from "@/lib/admin/session";
 import { DONE_STATUSES } from "@/lib/crm/entities-vendors";
 import { getDb } from "@/lib/db";
 import { deleteDocument, getStore } from "@/lib/documents";
@@ -35,7 +35,7 @@ async function dbOrThrow() {
 
 /** Save one checklist item: status, expiry, note. */
 export async function saveRequirement(requirementId: number, formData: FormData): Promise<void> {
-  const reviewer = await requireAdmin();
+  const reviewer = await requireRole("editor");
   const parsed = parseRequirementUpdate((name) => {
     const value = formData.get(name);
     return typeof value === "string" ? value : null;
@@ -46,7 +46,7 @@ export async function saveRequirement(requirementId: number, formData: FormData)
 }
 
 export async function removeDocument(documentId: number): Promise<void> {
-  await requireAdmin();
+  await requireRole("editor");
   const store = await getStore();
   if (!store) throw new Error("File storage is not configured.");
   await deleteDocument(await dbOrThrow(), store, documentId);
@@ -54,7 +54,7 @@ export async function removeDocument(documentId: number): Promise<void> {
 }
 
 export async function saveFestivalStart(year: number, formData: FormData): Promise<void> {
-  await requireAdmin();
+  await requireRole("editor");
   const value = String(formData.get("starts_on") ?? "").trim();
   if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
   await setFestivalStart(await dbOrThrow(), year, value || null);
@@ -63,7 +63,7 @@ export async function saveFestivalStart(year: number, formData: FormData): Promi
 
 /** Make a new vendor link; every link sent before stops working. */
 export async function newVendorLink(boothId: number): Promise<void> {
-  await requireAdmin();
+  await requireRole("editor");
   await rotateVendorLink(await dbOrThrow(), boothId);
   revalidatePath("/admin", "layout");
 }
@@ -81,7 +81,12 @@ export async function emailVendorLink(
   _previous: SendLinkState,
   formData: FormData,
 ): Promise<SendLinkState> {
-  await requireAdmin();
+  try {
+    await requireRole("editor");
+  } catch (error) {
+    if (error instanceof RoleError) return { status: "error", message: error.message };
+    throw error;
+  }
   const db = await dbOrThrow();
   const booth = await getBooth(db, boothId);
   if (!booth) return { status: "error", message: "That booth is gone." };

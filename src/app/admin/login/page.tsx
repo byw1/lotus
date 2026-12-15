@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { safeNext } from "@/lib/admin/auth";
 import { currentAdmin } from "@/lib/admin/session";
 
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function AdminLoginPage() {
-  if (await currentAdmin()) redirect("/admin");
+export default async function AdminLoginPage({ searchParams }: PageProps<"/admin/login">) {
+  const next = safeNext((await searchParams).next);
+  if (await currentAdmin()) redirect(next);
   return (
     <div className="mx-auto grid max-w-sm gap-6 py-12">
       <div className="grid gap-2">
@@ -18,7 +20,7 @@ export default async function AdminLoginPage() {
           board and committee members. Ask the board chair for an account.
         </p>
       </div>
-      <LoginForm />
+      <LoginForm next={next} />
     </div>
   );
 }
