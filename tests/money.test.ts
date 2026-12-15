@@ -19,7 +19,8 @@ import {
   setBenefitDone,
   sponsorPaperwork,
 } from "../src/lib/crm/money";
-import { createRecord, listRecords, updateRecord } from "../src/lib/crm/repo";
+import { listChanges, undoChange } from "../src/lib/crm/history";
+import { createRecord, deleteRecord, listRecords, updateRecord } from "../src/lib/crm/repo";
 import { parseRecord } from "../src/lib/crm/values";
 import { getDb, resetDb, type Db } from "../src/lib/db";
 
@@ -202,5 +203,40 @@ describe("money", () => {
       (await listRecords(db, entities.budget, { filters: { kind: "expense" } })).length,
       2,
     );
+  });
+
+  it("brings back benefits and packet items when a deleted record is restored", async () => {
+    const undoLatestDelete = async (table: string, id: number) => {
+      const [change] = await listChanges(db, { table, recordId: id, limit: 1 });
+      assert.equal(change.action, "delete");
+      const result = await undoChange(db, change.id);
+      assert.ok(result.ok, result.ok ? "" : result.message);
+    };
+
+    const orgId2 = await createRecord(db, entities.organizations, { name: "Undo Sponsor Co" });
+    const sponsorship = await createRecord(db, entities.sponsorships, {
+      organization_id: orgId2,
+      festival_year: 2027,
+      level: "red-lotus",
+    });
+    const count = await addTierBenefits(db, sponsorship);
+    assert.ok(count > 0);
+
+    await deleteRecord(db, entities.sponsorships, sponsorship, "a@example.org");
+    assert.equal((await listBenefits(db, sponsorship)).length, 0);
+    await undoLatestDelete("sponsorships", sponsorship);
+    assert.equal((await listBenefits(db, sponsorship)).length, count);
+
+    await deleteRecord(db, entities.organizations, orgId2, "a@example.org");
+    assert.equal((await listBenefits(db, sponsorship)).length, 0);
+    await undoLatestDelete("organizations", orgId2);
+    assert.equal((await listBenefits(db, sponsorship)).length, count);
+
+    const grant = await createRecord(db, entities.grants, { name: "Undo Grant" });
+    const items = await addDefaultPacket(db, grant);
+    await deleteRecord(db, entities.grants, grant, "a@example.org");
+    assert.equal((await listPacket(db, grant)).length, 0);
+    await undoLatestDelete("grants", grant);
+    assert.equal((await listPacket(db, grant)).length, items);
   });
 });
