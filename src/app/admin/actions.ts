@@ -23,6 +23,7 @@ import {
   setBoardValue,
   updateRecord,
 } from "@/lib/crm/repo";
+import { undoChange } from "@/lib/crm/history";
 import { runSeed } from "@/lib/crm/seed";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
@@ -118,7 +119,7 @@ export async function saveRecord(
   _previous: AdminFormState,
   formData: FormData,
 ): Promise<AdminFormState> {
-  await requireAdmin();
+  const author = await requireAdmin();
   const entity = getEntity(entityKey);
   if (!entity) return { status: "error", message: "Unknown record type." };
 
@@ -135,8 +136,8 @@ export async function saveRecord(
   const db = await dbOrThrow();
   let savedId = id;
   try {
-    if (id === null) savedId = await createRecord(db, entity, parsed.values);
-    else await updateRecord(db, entity, id, parsed.values);
+    if (id === null) savedId = await createRecord(db, entity, parsed.values, author);
+    else await updateRecord(db, entity, id, parsed.values, author);
   } catch (error) {
     const duplicate = error instanceof Error && /duplicate key|unique/i.test(error.message);
     console.error("[admin] save failed", error);
@@ -156,10 +157,10 @@ export async function saveRecord(
 }
 
 export async function removeRecord(entityKey: string, id: number): Promise<void> {
-  await requireAdmin();
+  const author = await requireAdmin();
   const entity = getEntity(entityKey);
   if (!entity) return;
-  await deleteRecord(await dbOrThrow(), entity, id);
+  await deleteRecord(await dbOrThrow(), entity, id, author);
   revalidatePath("/admin", "layout");
   redirect(`/admin/${entity.key}`);
 }
@@ -184,10 +185,10 @@ export async function loadStartingData(): Promise<void> {
 
 /** One-click stage or status change, from a board column or a record page. */
 export async function moveOnBoard(entityKey: string, id: number, value: string): Promise<void> {
-  await requireAdmin();
+  const author = await requireAdmin();
   const entity = getEntity(entityKey);
   if (!entity) return;
-  await setBoardValue(await dbOrThrow(), entity, id, value);
+  await setBoardValue(await dbOrThrow(), entity, id, value, author);
   revalidatePath("/admin", "layout");
 }
 
@@ -214,7 +215,7 @@ export async function logActivity(
       })[name] ?? null,
   });
   if (!parsed.ok) return { status: "error", message: Object.values(parsed.errors)[0] };
-  await createRecord(await dbOrThrow(), entities.activities, parsed.values);
+  await createRecord(await dbOrThrow(), entities.activities, parsed.values, author);
   revalidatePath("/admin", "layout");
   return { status: "idle", message: "Logged." };
 }
@@ -252,4 +253,16 @@ export async function quickFind(q: string): Promise<QuickHit[]> {
     detail: hit.detail,
     group: hit.entity.plural,
   }));
+}
+
+/** Undo one change from the history. Lands back on the record, or the list it was in. */
+export async function undoLastChange(changeId: number): Promise<void> {
+  await requireAdmin();
+  const result = await undoChange(await dbOrThrow(), changeId);
+  revalidatePath("/admin", "layout");
+  redirect(
+    result.ok
+      ? `${result.href}?done=${encodeURIComponent(result.message)}`
+      : `/admin/history?error=${encodeURIComponent(result.message)}`,
+  );
 }

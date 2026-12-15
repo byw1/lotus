@@ -1,6 +1,7 @@
 import { NOW, type Db, type Row } from "@/lib/db";
 
 import { COMMITTED_STAGES, entities, optionLabel, type EntityDef, type FieldDef } from "./entities";
+import { cascadeSnapshot, changeLabel, diff, recordChange } from "./history";
 import { formatMoney, toCsv } from "./values";
 
 /**
@@ -82,6 +83,7 @@ export async function createRecord(
   db: Db,
   entity: EntityDef,
   values: Record<string, unknown>,
+  author?: string | null,
 ): Promise<number> {
   // A blank value is left out rather than sent as NULL, so the column's own
   // default applies (an activity logged with no date is dated today).
@@ -93,7 +95,10 @@ export async function createRecord(
      VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")}) RETURNING id`,
     columns.map((name) => values[name]),
   );
-  return rows[0].id;
+  const id = rows[0].id;
+  const after = await getRecord(db, entity, id);
+  await recordChange(db, entity, id, "create", null, after, author, changeLabel(entity, after));
+  return id;
 }
 
 export async function updateRecord(
@@ -101,20 +106,65 @@ export async function updateRecord(
   entity: EntityDef,
   id: number,
   values: Record<string, unknown>,
+  author?: string | null,
 ): Promise<void> {
   const columns = editable(entity)
     .map((field) => field.name)
     .filter((name) => name in values);
   if (!columns.length) return;
+  const before = await getRecord(db, entity, id);
   await db.query(
     `UPDATE ${ident(entity.table)} SET ${columns.map((name, index) => `${ident(name)} = $${index + 1}`).join(", ")},
      updated_at = ${NOW} WHERE id = $${columns.length + 1}`,
     [...columns.map((name) => values[name]), id],
   );
+  await logUpdate(db, entity, id, before, author);
 }
 
-export async function deleteRecord(db: Db, entity: EntityDef, id: number): Promise<void> {
+async function logUpdate(
+  db: Db,
+  entity: EntityDef,
+  id: number,
+  before: Row | null,
+  author?: string | null,
+): Promise<void> {
+  const after = await getRecord(db, entity, id);
+  if (!before || !after) return;
+  const changed = diff(before, after);
+  if (changed) {
+    await recordChange(
+      db,
+      entity,
+      id,
+      "update",
+      changed.before,
+      changed.after,
+      author,
+      changeLabel(entity, after),
+    );
+  }
+}
+
+export async function deleteRecord(
+  db: Db,
+  entity: EntityDef,
+  id: number,
+  author?: string | null,
+): Promise<void> {
+  const row = await getRecord(db, entity, id);
+  if (!row) return;
+  const cascade = await cascadeSnapshot(db, entity, id);
   await db.query(`DELETE FROM ${ident(entity.table)} WHERE id = $1`, [id]);
+  await recordChange(
+    db,
+    entity,
+    id,
+    "delete",
+    { row, cascade },
+    null,
+    author,
+    changeLabel(entity, row),
+  );
 }
 
 export async function organizationOptions(db: Db): Promise<{ id: number; name: string }[]> {
@@ -260,13 +310,16 @@ export async function setBoardValue(
   entity: EntityDef,
   id: number,
   value: string,
+  author?: string | null,
 ): Promise<boolean> {
   const field = entity.fields.find((candidate) => candidate.name === entity.boardField);
   if (!field || !field.options?.some((option) => option.value === value)) return false;
+  const before = await getRecord(db, entity, id);
   await db.query(
     `UPDATE ${ident(entity.table)} SET ${ident(field.name)} = $1, updated_at = ${NOW} WHERE id = $2`,
     [value, id],
   );
+  await logUpdate(db, entity, id, before, author);
   return true;
 }
 

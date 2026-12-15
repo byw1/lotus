@@ -259,7 +259,7 @@ export function buildServer(db: Db, user: string, { canWrite }: { canWrite: bool
         return fail(`${entity.plural} come from the website and cannot be created here.`);
       const result = validate(entity, null, values as Input);
       if (!result.ok) return fail(`Not saved: ${JSON.stringify(result.errors)}`);
-      const id = await createRecord(db, entity, result.values);
+      const id = await createRecord(db, entity, result.values, `${user} via Claude`);
       return json({ created: entity.key, id });
     },
   );
@@ -284,7 +284,7 @@ export function buildServer(db: Db, user: string, { canWrite }: { canWrite: bool
       if (!existing) return fail(`No ${entity.singular.toLowerCase()} with id ${id}.`);
       const result = validate(entity, existing, values as Input);
       if (!result.ok) return fail(`Not saved: ${JSON.stringify(result.errors)}`);
-      await updateRecord(db, entity, id, result.values);
+      await updateRecord(db, entity, id, result.values, `${user} via Claude`);
       return json({ updated: entity.key, id, fields: Object.keys(result.values) });
     },
   );
@@ -304,7 +304,7 @@ export function buildServer(db: Db, user: string, { canWrite }: { canWrite: bool
     },
     async ({ type, id, value }) => {
       const entity = entities[type];
-      const ok = await setBoardValue(db, entity, id, value);
+      const ok = await setBoardValue(db, entity, id, value, `${user} via Claude`);
       return ok
         ? json({ moved: type, id, to: value })
         : fail(`${value} is not a ${entity.boardField} for ${type}.`);
@@ -333,7 +333,7 @@ export function buildServer(db: Db, user: string, { canWrite }: { canWrite: bool
         author: user,
       });
       if (!result.ok) return fail(`Not saved: ${JSON.stringify(result.errors)}`);
-      const id = await createRecord(db, entities.activities, result.values);
+      const id = await createRecord(db, entities.activities, result.values, `${user} via Claude`);
       return json({ logged: id });
     },
   );

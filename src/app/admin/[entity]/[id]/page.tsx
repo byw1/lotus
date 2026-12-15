@@ -4,17 +4,26 @@ import { notFound } from "next/navigation";
 
 import { ActivityForm } from "@/components/admin/ActivityForm";
 import { AskClaude } from "@/components/admin/AskClaude";
+import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
 import { isClaudeConfigured, type AskKind } from "@/lib/ai/claude";
 import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
+import { listChanges } from "@/lib/crm/history";
 import { getRecord, organizationOptions, organizationRelations } from "@/lib/crm/repo";
 import { toInputValue } from "@/lib/crm/values";
 import { getDb, type Row } from "@/lib/db";
 
-import { addToCrm, askClaudeAbout, logActivity, removeRecord, saveRecord } from "../../actions";
+import {
+  addToCrm,
+  askClaudeAbout,
+  logActivity,
+  removeRecord,
+  saveRecord,
+  undoLastChange,
+} from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
 
@@ -57,6 +66,7 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
   if (!record) notFound();
 
   const organizations = await organizationOptions(db);
+  const changes = await listChanges(db, { table: entity.table, recordId: id, limit: 50 });
   const initial = Object.fromEntries(
     entity.fields.map((field) => [field.name, toInputValue(field, record[field.name])]),
   );
@@ -109,12 +119,21 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
 
       {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
 
+      <details className="grid gap-3">
+        <summary className="cursor-pointer text-xl font-medium">
+          History <span className="text-fg-muted text-sm font-normal">· {changes.length}</span>
+        </summary>
+        <div className="mt-3">
+          <ChangeList changes={changes} undo={undoLastChange} showRecord={false} />
+        </div>
+      </details>
+
       <details className="border-line max-w-md rounded-xl border p-4 text-sm">
         <summary className="cursor-pointer font-medium">
           Delete this {entity.singular.toLowerCase()}
         </summary>
         <p className="text-fg-muted my-3">
-          This cannot be undone.
+          You can undo this from Recent changes.
           {entity.key === "organizations"
             ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
             : ""}{" "}

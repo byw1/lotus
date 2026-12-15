@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+process.env.SQLITE_PATH = ":memory:";
+
+import { entities } from "../src/lib/crm/entities";
+import { listChanges, undoChange } from "../src/lib/crm/history";
+import {
+  createRecord,
+  deleteRecord,
+  getRecord,
+  setBoardValue,
+  updateRecord,
+} from "../src/lib/crm/repo";
+import { runSeed } from "../src/lib/crm/seed";
+import { getDb, resetDb, type Db } from "../src/lib/db";
+
+describe("change history and undo", () => {
+  let db: Db;
+  before(async () => {
+    db = (await getDb())!;
+    await runSeed(db);
+  });
+  after(() => resetDb());
+
+  it("records who changed what, and undoes an edit", async () => {
+    const id = await createRecord(
+      db,
+      entities.organizations,
+      { name: "Undo Test Co", kind: "business" },
+      "a@example.org",
+    );
+    await updateRecord(
+      db,
+      entities.organizations,
+      id,
+      { name: "Renamed Co", kind: "business" },
+      "b@example.org",
+    );
+    const [latest, created] = await listChanges(db, { table: "organizations", recordId: id });
+    assert.equal(latest.action, "update");
+    assert.equal(latest.author, "b@example.org");
+    assert.deepEqual(JSON.parse(latest.before!), { name: "Undo Test Co" });
+    assert.equal(created.action, "create");
+
+    // Only the latest change can be undone.
+    assert.equal((await undoChange(db, created.id)).ok, false);
+    assert.equal((await undoChange(db, latest.id)).ok, true);
+    assert.equal((await getRecord(db, entities.organizations, id))?.name, "Undo Test Co");
+    assert.equal((await undoChange(db, latest.id)).ok, false, "not twice");
+  });
+
+  it("restores a deleted organization with what was deleted and unlinked with it", async () => {
+    const org = await createRecord(db, entities.organizations, {
+      name: "Cascade Co",
+      kind: "business",
+    });
+    const sponsorship = await createRecord(db, entities.sponsorships, {
+      organization_id: org,
+      festival_year: 2027,
+      level: "green",
+      stage: "prospect",
+    });
+    await setBoardValue(db, entities.sponsorships, sponsorship, "contacted", "a@example.org");
+    const contact = await createRecord(db, entities.contacts, {
+      name: "Pat Example",
+      organization_id: org,
+    });
+
+    await deleteRecord(db, entities.organizations, org, "a@example.org");
+    assert.equal(await getRecord(db, entities.sponsorships, sponsorship), null);
+    assert.equal((await getRecord(db, entities.contacts, contact))?.organization_id, null);
+
+    const [deletion] = await listChanges(db, { table: "organizations", recordId: org });
+    const undone = await undoChange(db, deletion.id);
+    assert.equal(undone.ok, true);
+    assert.equal((await getRecord(db, entities.organizations, org))?.name, "Cascade Co");
+    assert.equal((await getRecord(db, entities.sponsorships, sponsorship))?.stage, "contacted");
+    assert.equal(Number((await getRecord(db, entities.contacts, contact))?.organization_id), org);
+  });
+
+  it("undoes a create by removing it", async () => {
+    const id = await createRecord(db, entities.tasks, {
+      title: "Oops task",
+      status: "todo",
+      area: "general",
+    });
+    const [created] = await listChanges(db, { table: "tasks", recordId: id });
+    assert.equal((await undoChange(db, created.id)).ok, true);
+    assert.equal(await getRecord(db, entities.tasks, id), null);
+  });
+});

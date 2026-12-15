@@ -5,6 +5,7 @@ import { entities, entityOrder } from "@/lib/crm/entities";
 import { currentAdmin } from "@/lib/admin/session";
 
 import { CommandPalette } from "@/components/admin/CommandPalette";
+import { Flash } from "@/components/admin/Flash";
 
 import { quickFind, signOut, type QuickHit } from "./actions";
 
@@ -113,6 +114,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href="/admin/history"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Recent changes
+                </Link>
+              </li>
               <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>
@@ -128,6 +137,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </nav>
         ) : null}
         <main id="main" className="min-w-0 flex-1 px-5 py-6 md:px-8">
+          <Flash />
           {children}
         </main>
       </div>
