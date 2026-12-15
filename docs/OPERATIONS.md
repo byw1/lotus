@@ -192,6 +192,47 @@ Restoring overwrites the database in place. For a
 copy you hold yourself, use the CSV export on each list, or
 `npx wrangler d1 export lotus-festival --remote --output=lotus.sql`.
 
+## Vendor paperwork, files and the booth map
+
+**The checklist.** Every booth's page has a *Paperwork* section with what the
+City and County ask of vendors, per booth type (`src/lib/crm/entities-vendors.ts`):
+the LA County temporary food facility permit and the LAFD special permit for
+food booths, a California seller's permit for anyone selling, an insurance
+certificate and the booth fee for everyone. Each item has a status (missing,
+sent in, approved, needs redoing, not needed), an expiry date and a file. It
+replaced the old yes/no columns on booths; every "yes" was carried over as
+approved.
+
+**Missing documents** (`/admin/vendors/missing`) lists every approved or
+confirmed booth for the year with something outstanding, including paper that
+expires before the festival ends, and counts down to the paperwork deadline:
+30 days before the first day of the festival. Set that date on the page once
+the City confirms it. Until then there is no countdown, by design.
+
+**The vendor's own page.** A booth's page has a link the vendor can open
+without an account, `/vendor/<signed token>`. It shows that booth's checklist
+and lets them upload a PDF or photo for each item still needed; what they send
+shows up as *Sent in, needs review*. Copy the link, or open *Email it to the
+vendor*, pick an address on file, read the message and press Send. Nothing is
+emailed automatically. Links last 180 days; *Make a new link* kills every link
+sent before. They are signed with `VENDOR_LINK_SECRET` (or
+`ADMIN_SESSION_SECRET` when that is unset).
+
+**Files** can be attached to any record (the *Files* section at the bottom of
+each record page). They live in a private R2 bucket and are only downloadable
+from `/admin`. PDFs and JPEG, PNG, WebP or HEIC photos, up to 10 MB. Other
+parts of the back office reuse `src/lib/documents`.
+
+**Booth map** (`/admin/vendors/map`): every approved or confirmed booth that
+has a number, by area, sized from the booth's size field, with a key. *Open
+printable map* gives a standalone SVG to print. It is a schematic, not a
+drawing of the lake.
+
+**Setting up R2.** Enable R2 on the Cloudflare account (dashboard → R2, free
+tier: 10 GB), then once: `npx wrangler r2 bucket create lotus-festival-documents`.
+The binding is `DOCUMENTS` in `wrangler.jsonc`. Without it, uploads say storage
+is not configured and everything else still works.
+
 ## How it is built
 
 - **SQLite on D1.** [`src/lib/db/index.ts`](../src/lib/db/index.ts) talks to

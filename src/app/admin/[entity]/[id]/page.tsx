@@ -6,9 +6,11 @@ import { ActivityForm } from "@/components/admin/ActivityForm";
 import { AskClaude } from "@/components/admin/AskClaude";
 import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
+import { Documents } from "@/components/admin/Documents";
 import { GrantMoney } from "@/components/admin/money/GrantMoney";
 import { SponsorshipMoney } from "@/components/admin/money/SponsorshipMoney";
 import { RecordForm } from "@/components/admin/RecordForm";
+import { BoothCompliance } from "@/components/admin/vendors/BoothCompliance";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { hasRole } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
@@ -127,7 +129,13 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         />
       </section>
 
+      {entity.key === "booths" ? <BoothCompliance boothId={id} returnTo={here} /> : null}
+
       {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
+
+      {entity.key !== "submissions" ? (
+        <Documents recordType={entity.key} recordId={id} returnTo={here} />
+      ) : null}
 
       <details className="grid gap-3">
         <summary className="cursor-pointer text-xl font-medium">
