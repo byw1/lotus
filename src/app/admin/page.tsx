@@ -60,7 +60,13 @@ export default async function AdminHome() {
       <div className="grid gap-10 xl:grid-cols-2">
         <section aria-labelledby="pipeline" className="grid gap-3">
           <h2 id="pipeline" className="text-xl font-medium">
-            Sponsor pipeline, {site.year}
+            Sponsor pipeline, {site.year}{" "}
+            <Link
+              href="/admin/board/sponsorships"
+              className="text-lake text-sm font-normal hover:underline"
+            >
+              open the board
+            </Link>
           </h2>
           <table className="text-sm">
             <tbody>

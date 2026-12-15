@@ -14,7 +14,7 @@ import {
 } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
 import { entities, getEntity } from "@/lib/crm/entities";
-import { createRecord, deleteRecord, updateRecord } from "@/lib/crm/repo";
+import { createRecord, deleteRecord, setBoardValue, updateRecord } from "@/lib/crm/repo";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
 import { getDb } from "@/lib/db";
@@ -160,4 +160,41 @@ export async function addToCrm(submissionId: number): Promise<void> {
   const orgId = await addSubmissionToCrm(await dbOrThrow(), submissionId, site.year);
   revalidatePath("/admin", "layout");
   redirect(`/admin/${entities.organizations.key}/${orgId}`);
+}
+
+/** One-click stage or status change, from a board column or a record page. */
+export async function moveOnBoard(entityKey: string, id: number, value: string): Promise<void> {
+  await requireAdmin();
+  const entity = getEntity(entityKey);
+  if (!entity) return;
+  await setBoardValue(await dbOrThrow(), entity, id, value);
+  revalidatePath("/admin", "layout");
+}
+
+/** Log a call, email, meeting or note from an organization's page without leaving it. */
+export async function logActivity(
+  organizationId: number,
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const author = await requireAdmin();
+  const summary = String(formData.get("summary") ?? "").trim();
+  const kind = String(formData.get("kind") ?? "note");
+  if (!summary) return { status: "error", message: "Write what happened first." };
+  if (summary.length > 5000) return { status: "error", message: "That is too long for one entry." };
+
+  const parsed = parseRecord(entities.activities, {
+    get: (name: string) =>
+      ({
+        organization_id: String(organizationId),
+        kind,
+        summary,
+        occurred_on: String(formData.get("occurred_on") ?? ""),
+        author,
+      })[name] ?? null,
+  });
+  if (!parsed.ok) return { status: "error", message: Object.values(parsed.errors)[0] };
+  await createRecord(await dbOrThrow(), entities.activities, parsed.values);
+  revalidatePath("/admin", "layout");
+  return { status: "idle", message: "Logged." };
 }

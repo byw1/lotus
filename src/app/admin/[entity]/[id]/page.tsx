@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ActivityForm } from "@/components/admin/ActivityForm";
+import { CopyButton } from "@/components/admin/CopyButton";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
@@ -10,7 +12,7 @@ import { getRecord, organizationOptions, organizationRelations } from "@/lib/crm
 import { toInputValue } from "@/lib/crm/values";
 import { getDb, type Row } from "@/lib/db";
 
-import { addToCrm, removeRecord, saveRecord } from "../../actions";
+import { addToCrm, logActivity, removeRecord, saveRecord } from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
 
@@ -59,6 +61,17 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
       </div>
 
       {entity.key === "submissions" ? <Submission record={record} id={id} /> : null}
+
+      {entity.key === "organizations" ? (
+        <section aria-labelledby="log" className="grid gap-2">
+          <h2 id="log" className="text-xl font-medium">
+            Log a call, email or meeting
+          </h2>
+          <ActivityForm action={logActivity.bind(null, id)} />
+        </section>
+      ) : null}
+
+      {entity.key === "answers" ? <AnswerPreview body={String(record.body ?? "")} /> : null}
 
       <section aria-labelledby="edit" className="grid gap-4">
         <h2 id="edit" className="sr-only">
@@ -196,6 +209,27 @@ function Submission({ record, id }: { record: Row; id: number }) {
           </p>
         </form>
       )}
+    </section>
+  );
+}
+
+function AnswerPreview({ body }: { body: string }) {
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+  return (
+    <section aria-labelledby="answer" className="border-line grid gap-3 rounded-xl border p-4">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="answer" className="font-medium">
+          Ready to paste{" "}
+          <span className="text-fg-muted font-normal">
+            · {words} words · {body.length} characters
+          </span>
+        </h2>
+        <CopyButton text={body} label="Copy answer" />
+      </div>
+      <p className="text-[15px] whitespace-pre-wrap">{body}</p>
+      <p className="text-fg-muted text-xs">
+        Anything in [brackets] still needs filling in before it goes into an application.
+      </p>
     </section>
   );
 }

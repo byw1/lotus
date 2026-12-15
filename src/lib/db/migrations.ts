@@ -154,4 +154,20 @@ CREATE TABLE submissions (
 CREATE INDEX submissions_status_idx ON submissions (status);
 `,
   },
+  {
+    id: "002_answer_bank",
+    sql: `
+CREATE TABLE answers (
+  id          bigserial PRIMARY KEY,
+  title       text NOT NULL,
+  category    text NOT NULL DEFAULT 'organization',
+  body        text NOT NULL,
+  notes       text,
+  source      text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX answers_title_key ON answers (lower(title));
+`,
+  },
 ];

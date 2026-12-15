@@ -739,3 +739,74 @@ export const seedTasks: SeedTask[] = [
     notes: "DCA and County applications ask for prior-year audience data.",
   },
 ];
+
+export type SeedAnswer = {
+  title: string;
+  category: string;
+  body: string;
+  notes?: string;
+  source: string;
+};
+
+const RESEARCH_MD =
+  "docs/RESEARCH.md and src/config/site.ts in the festival site repository (each fact there is sourced)";
+
+/**
+ * Starting drafts for the answer bank. Written only from facts this repository
+ * already sources; anything the board has not confirmed is left as a bracketed
+ * gap to fill, never a guess.
+ */
+export const seedAnswers: SeedAnswer[] = [
+  {
+    title: "Organization name, status and EIN",
+    category: "organization",
+    body: "Los Angeles Lotus Festival, Inc. is a 501(c)(3) public charity, EIN 26-0400322, recognized by the IRS in September 2007. It presents the Los Angeles Lotus Festival together with the City of Los Angeles Department of Recreation and Parks, which has produced the festival since 1972.",
+    notes: "Confirm which entity is the applicant before each application.",
+    source: `${PROPUBLICA}; ${RESEARCH_MD}`,
+  },
+  {
+    title: "Short description of the festival (about 50 words)",
+    category: "program",
+    body: "The Los Angeles Lotus Festival is a free, two-day celebration of Asian and Pacific Islander cultures held each July at Echo Park Lake, timed to the bloom of one of the largest lotus beds in the country. Each year it honors a different culture, with two stages of performance, dragon boat races, food and community booths.",
+    source: RESEARCH_MD,
+  },
+  {
+    title: "History of the festival",
+    category: "mission",
+    body: "The festival began in 1972 as “The Day of the Lotus,” started by the Department of Recreation and Parks with the Council of Oriental Organizations. It paused from 1978 to 1980 during City budget cuts, returned under its current name in 1990, and from then on has honored a different culture each year. A Lotus Advisory Board drawing on Asian and Pacific Islander communities was created in 1991. When the lotus bed died back around 2010, the lake was rehabilitated and replanted and the festival paused for 2012–2013 before returning.",
+    source: `${RESEARCH_MD}; ${SPONSOR_BOOKLET_2025} p.2`,
+  },
+  {
+    title: "Audience size",
+    category: "audience",
+    body: "The City's own materials describe attendance of more than 125,000 people each year across the two days.",
+    notes:
+      "The City's sources vary (100,000+, 120,000+, 125,000+). Always write “more than”, never a precise count, and collect our own count at the next festival — DCA and County grants ask for prior-year audience data.",
+    source: RESEARCH_MD,
+  },
+  {
+    title: "Who the festival serves",
+    category: "audience",
+    body: "The festival is free and open to everyone, in a public park in Echo Park (Council District 13). It celebrates and gives a stage to Asian, Native Hawaiian and Pacific Islander communities across Los Angeles, with the honored culture changing each year. [Add: demographic data, neighborhoods served, languages — once collected.]",
+    source: RESEARCH_MD,
+  },
+  {
+    title: "What happens at the festival",
+    category: "program",
+    body: "Two days, Saturday and Sunday, from midday into the evening. An opening ceremony on Saturday at noon blesses the dragon boats; dragon boat races run on the lake; two stages present cultural dance, music and martial arts, including a children's stage; there are food, community-service and boutique booths, and a closing ceremony on Sunday announces the next year's honored culture. Carnival rides, the Beer & Wine Garden, the Lights of Dreams lantern launch and the Lotus Flower 5K are ticketed separately; admission is free.",
+    source: `${RESEARCH_MD}; ${SPONSOR_BOOKLET_2025} p.4`,
+  },
+  {
+    title: "Partners",
+    category: "partners",
+    body: "The festival is produced and presented by the City of Los Angeles Department of Recreation and Parks with Los Angeles Lotus Festival, Inc. Sponsorships are accepted through the Board of Recreation and Park Commissioners. Past sponsors include KTLA, Anheuser-Busch and Starbucks; in 2025 Electric Sky Drone Show donated a drone show. [Add current community and cultural partners.]",
+    source: `${SPONSOR_BOOKLET_2025}; ${BOARD_REPORT_25_086}`,
+  },
+  {
+    title: "Organizational budget",
+    category: "budget",
+    body: "[To fill in from the board treasurer: total annual budget, the festival's budget, and how it splits between the City and Lotus Festival, Inc. Many grants (e.g. LA County CIAG) have a minimum organizational budget.]",
+    notes: "Do not estimate. Get the figures from the treasurer and the most recent Form 990.",
+    source: GRANTS_DOC,
+  },
+];

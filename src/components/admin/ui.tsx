@@ -88,6 +88,19 @@ export function RecordTable({
                       >
                         {text || "(untitled)"}
                       </Link>
+                    ) : field.type === "email" && text ? (
+                      <a href={`mailto:${text}`} className="text-lake hover:underline">
+                        {text}
+                      </a>
+                    ) : field.type === "url" && text ? (
+                      <a
+                        href={text}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-lake hover:underline"
+                      >
+                        {text.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                      </a>
                     ) : (
                       <span className="line-clamp-2">{text}</span>
                     )}
