@@ -207,6 +207,9 @@ export const performerSchema = z.object({
     .array(z.enum(["saturday", "sunday"]))
     .min(1, { message: "Choose at least one day." }),
   technicalNeeds: text(1000).optional(),
+  microphones: z.union([z.literal(""), z.enum(["0", "1", "2", "3", "4", "5", "6"])]).optional(),
+  /** For the emcee's introduction. */
+  pronunciation: text(300).optional(),
   ...antiSpamFields,
 });
 

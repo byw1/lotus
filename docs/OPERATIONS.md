@@ -260,6 +260,29 @@ is not configured and everything else still works.
 - **CSV exports defuse formulas.** A cell starting with `=`, `+`, `-` or `@`
   is prefixed so Excel and Sheets will not run it.
 
+## The festival weekend: performers, dragon boats, volunteers, day-of
+
+Four working pages sit above the record tables in the admin menu:
+
+- **Program and performers** (`/admin/program`). The website's performer form
+  opens a performer record (set length, equipment, microphones, how to say the
+  name, video link). Accept, waitlist or decline each act, then put accepted
+  acts on the main or children's stage by day and time. Clashes are flagged.
+  Each stage and day prints as a run sheet for the stage manager and emcee,
+  showing any act whose signed indemnity is not in yet.
+- **Dragon boats** (`/admin/dragon-boats`). Teams from the website's form,
+  each with its crew of eight (drummer, six paddlers, steersman, plus
+  alternates) and a waiver tick per person; then heats, Red Dragon against
+  Black Dragon, with times and standings.
+- **Volunteer shifts** (`/admin/volunteer-shifts`). Shifts marked open appear
+  at `/get-involved/shifts`, where anyone 14 or older can sign up until a shift
+  is full. Check people in on the day. The reminder email goes only when a
+  committee member ticks the confirmation and presses send, at most 25 people
+  a press, through the same Resend setup as the forms.
+- **Festival day** (`/admin/day-of`), made for a phone: what is on each stage
+  now and next, a booth finder with vendor check-in, and one log for
+  incidents, first aid and lost and found.
+
 ## Privacy
 
 This database holds personal information about real people. Keep it to what
