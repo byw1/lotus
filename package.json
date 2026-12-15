@@ -24,6 +24,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@cloudflare/workers-oauth-provider": "^1.4.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@opennextjs/cloudflare": "^1.21.0",

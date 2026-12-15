@@ -3,18 +3,31 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ActivityForm } from "@/components/admin/ActivityForm";
+import { AskClaude } from "@/components/admin/AskClaude";
 import { CopyButton } from "@/components/admin/CopyButton";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
+import { isClaudeConfigured, type AskKind } from "@/lib/ai/claude";
 import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
 import { getRecord, organizationOptions, organizationRelations } from "@/lib/crm/repo";
 import { toInputValue } from "@/lib/crm/values";
 import { getDb, type Row } from "@/lib/db";
 
-import { addToCrm, logActivity, removeRecord, saveRecord } from "../../actions";
+import { addToCrm, askClaudeAbout, logActivity, removeRecord, saveRecord } from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
+
+/** Which Claude drafts make sense on which kind of record. */
+const ASK: Partial<Record<string, AskKind[]>> = {
+  organizations: ["brief", "follow_up", "from_email"],
+  sponsorships: ["brief", "follow_up"],
+  booths: ["brief", "follow_up"],
+  contacts: ["brief", "follow_up"],
+  grants: ["brief", "grant_answer"],
+  answers: ["grant_answer"],
+  tasks: ["brief"],
+};
 
 function title(
   entity: EntityDef,
@@ -69,6 +82,14 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
           </h2>
           <ActivityForm action={logActivity.bind(null, id)} />
         </section>
+      ) : null}
+
+      {isClaudeConfigured() && ASK[entity.key] ? (
+        <AskClaude
+          kinds={ASK[entity.key]!}
+          ask={askClaudeAbout.bind(null, entity.key, id)}
+          logIt={entity.key === "organizations" ? logActivity.bind(null, id) : undefined}
+        />
       ) : null}
 
       {entity.key === "answers" ? <AnswerPreview body={String(record.body ?? "")} /> : null}

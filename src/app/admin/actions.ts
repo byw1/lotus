@@ -14,6 +14,7 @@ import {
   safeNext,
 } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
+import { ASK_KINDS, askClaude, type AskKind, type AskResult } from "@/lib/ai/claude";
 import { entities, getEntity } from "@/lib/crm/entities";
 import { createRecord, deleteRecord, setBoardValue, updateRecord } from "@/lib/crm/repo";
 import { runSeed } from "@/lib/crm/seed";
@@ -210,4 +211,23 @@ export async function logActivity(
   await createRecord(await dbOrThrow(), entities.activities, parsed.values);
   revalidatePath("/admin", "layout");
   return { status: "idle", message: "Logged." };
+}
+
+/** "Ask Claude" on a record page. Returns a draft; never saves or sends anything. */
+export async function askClaudeAbout(
+  entityKey: string,
+  id: number,
+  kind: string,
+  input: string,
+): Promise<AskResult> {
+  await requireAdmin();
+  if (!(ASK_KINDS as readonly string[]).includes(kind)) {
+    return { ok: false, message: "Unknown request." };
+  }
+  const ip = clientKey(await headers());
+  const limited = await rateLimit(`ask-claude:${ip}`, limits.askClaude);
+  if (!limited.success) {
+    return { ok: false, message: "That is a lot of drafts in a short time. Wait a minute." };
+  }
+  return askClaude(await dbOrThrow(), entityKey, id, kind as AskKind, String(input ?? ""));
 }
