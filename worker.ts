@@ -10,6 +10,8 @@
  *   /oauth/token, /oauth/register, /.well-known/...  handled by the provider
  *   everything else    the Next.js site, unchanged
  *
+ * `scheduled` runs the Cron Triggers in wrangler.jsonc (src/lib/ops/scheduled.ts).
+ *
  * Tokens, grants and registered clients live in the OAUTH_KV namespace.
  */
 import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
@@ -19,6 +21,7 @@ import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-prov
 import { default as nextHandler } from "./.open-next/worker.js";
 import { hasRole } from "./src/lib/admin/auth";
 import { fromD1, migrate, type D1Like, type Db } from "./src/lib/db";
+import { scheduled, type OpsEnv } from "./src/lib/ops/scheduled";
 import { authorize, SCOPES } from "./src/mcp/authorize";
 import { handleMcp } from "./src/mcp/server";
 
@@ -98,6 +101,9 @@ function providerFor(request: Request): OAuthProvider<Env> {
 const worker = {
   fetch: (request: Request, env: Env, ctx: Ctx) =>
     providerFor(request).fetch(request, env, ctx as never),
+  /** Cron Triggers (nightly backup, Monday digest): see src/lib/ops/scheduled.ts. */
+  scheduled: (controller: { cron: string; scheduledTime: number }, env: OpsEnv, ctx: Ctx) =>
+    scheduled(controller, env, ctx),
 };
 
 export default worker;

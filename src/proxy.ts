@@ -36,6 +36,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Calendar feeds are fetched by calendar apps, which cannot sign in. The
+  // route checks its own secret token (src/app/feeds/calendar/[token]).
+  if (pathname.startsWith("/feeds/")) return NextResponse.next();
+
   // A vendor's paperwork page. The signed link is its own credential
   // (`lib/vendors/link.ts`), so it stays reachable behind the preview gate.
   if (pathname.startsWith("/vendor/")) return NextResponse.next();

@@ -124,12 +124,15 @@ database is Cloudflare D1. Everything is described in
    ```
 
    The first deploy creates the D1 database `lotus-festival` and binds it as
-   `DB`. The site comes up on `https://lotus-festival.<your-subdomain>.workers.dev`.
+   `DB`, creates the R2 bucket for nightly backups and binds it as `BACKUPS`,
+   and registers the two Cron Triggers (backup, Monday digest). The site comes up on `https://lotus-festival.<your-subdomain>.workers.dev`.
 2. **Set the secrets** in *Workers & Pages → lotus-festival → Settings →
    Variables and Secrets* (type *Secret*), or with `npx wrangler secret put NAME`:
    `PREVIEW_PASSWORD`, `PREVIEW_SESSION_SECRET`, `RESEND_API_KEY`,
-   `EMAIL_FROM`, `EMAIL_TO`, `ADMIN_USERS`, `ADMIN_SESSION_SECRET`. Secrets
-   take effect immediately, with no redeploy.
+   `EMAIL_FROM`, `EMAIL_TO`, `ADMIN_USERS`, `ADMIN_SESSION_SECRET`, and when
+   the board wants them, `CALENDAR_FEED_TOKEN`, `DIGEST_TO` and `SITE_URL`
+   (see [`OPERATIONS.md`](OPERATIONS.md#automations)). Secrets take effect
+   immediately, with no redeploy.
 3. **Set `NEXT_PUBLIC_SITE_URL` as a build variable**, not a runtime one.
    `NEXT_PUBLIC_` values are baked into the pages at build time. With the
    dashboard's Git integration that is *Settings → Build → Variables*; from a
