@@ -36,6 +36,13 @@
   ],
 
   /*
+   * OAuth tokens and registered clients for the Claude connector (/mcp), used
+   * by @cloudflare/workers-oauth-provider in worker.ts. Created on the first
+   * deploy, like the database.
+   */
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+
+  /*
    * Nightly backups of the database (src/lib/ops/backup.ts), in a bucket of
    * their own so nothing else can overwrite them. With no bucket_name, the
    * first `wrangler deploy` creates the bucket and links it; the dashboard

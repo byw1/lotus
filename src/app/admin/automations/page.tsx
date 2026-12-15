@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { NotConfigured, PageTitle } from "@/components/admin/ui";
+import { hasRole } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
 import { getDb } from "@/lib/db";
 import { listBackups } from "@/lib/ops/backup";
@@ -25,7 +26,9 @@ export const metadata: Metadata = { title: "Automations" };
  * up, and lets an admin run the first and last by hand.
  */
 export default async function Automations({ searchParams }: PageProps<"/admin/automations">) {
-  await requireAdmin();
+  const email = await requireAdmin();
+  const isAdmin = hasRole(email, "admin");
+  const canEdit = hasRole(email, "editor");
   const db = await getDb();
   if (!db) return <NotConfigured />;
 
@@ -69,23 +72,29 @@ export default async function Automations({ searchParams }: PageProps<"/admin/au
         </p>
         {bucket ? (
           <>
-            <form action={backUpNow}>
-              <button type="submit" className={button}>
-                Back up now
-              </button>
-            </form>
+            {canEdit ? (
+              <form action={backUpNow}>
+                <button type="submit" className={button}>
+                  Back up now
+                </button>
+              </form>
+            ) : null}
             {backups.length ? (
               <ul className="text-sm">
                 {backups.map((backup) => {
                   const file = backup.key.replace(/^d1\//, "");
                   return (
                     <li key={backup.key}>
-                      <a
-                        className="text-lake underline-offset-4 hover:underline"
-                        href={`/admin/automations/backups/${file}`}
-                      >
-                        {file}
-                      </a>{" "}
+                      {isAdmin ? (
+                        <a
+                          className="text-lake underline-offset-4 hover:underline"
+                          href={`/admin/automations/backups/${file}`}
+                        >
+                          {file}
+                        </a>
+                      ) : (
+                        file
+                      )}{" "}
                       <span className="text-fg-muted">{Math.ceil(backup.size / 1024)} KB</span>
                     </li>
                   );
@@ -136,7 +145,7 @@ export default async function Automations({ searchParams }: PageProps<"/admin/au
             ? `It currently goes to ${recipients.length} address${recipients.length === 1 ? "" : "es"}.`
             : "It is not set, so nothing is sent."}
         </p>
-        {recipients.length && process.env.RESEND_API_KEY ? (
+        {isAdmin && recipients.length && process.env.RESEND_API_KEY ? (
           <form action={sendDigestNow}>
             <button type="submit" className={button}>
               Send this week&apos;s digest now

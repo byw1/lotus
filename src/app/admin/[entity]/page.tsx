@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/admin/CopyButton";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
+
+import { saveView } from "../actions";
 import { getEntity } from "@/lib/crm/entities";
 import { emailList, listRecords } from "@/lib/crm/repo";
 import { getDb } from "@/lib/db";
@@ -46,6 +48,11 @@ export default async function EntityList({ params, searchParams }: PageProps<"/a
         {entity.noCreate ? null : (
           <ButtonLink href={`/admin/${entity.key}/new`}>
             Add {entity.singular.toLowerCase()}
+          </ButtonLink>
+        )}
+        {entity.noCreate ? null : (
+          <ButtonLink href={`/admin/${entity.key}/import`} quiet>
+            Import CSV
           </ButtonLink>
         )}
         <ButtonLink
@@ -102,10 +109,60 @@ export default async function EntityList({ params, searchParams }: PageProps<"/a
         </button>
       </form>
 
-      <p className="text-fg-muted text-sm" aria-live="polite">
-        {rows.length === 1 ? "1 record" : `${rows.length} records`}
-      </p>
-      <RecordTable entity={entity} rows={rows} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-fg-muted text-sm" aria-live="polite">
+          {rows.length === 1 ? "1 record" : `${rows.length} records`}
+        </p>
+        {exportQuery.size ? (
+          <form
+            action={saveView.bind(null, `/admin/${entity.key}?${exportQuery}`)}
+            className="flex gap-2"
+          >
+            <label htmlFor="view-name" className="sr-only">
+              Name this view
+            </label>
+            <input
+              id="view-name"
+              name="name"
+              required
+              maxLength={60}
+              placeholder="Name this view, e.g. Food vendors"
+              className={`${input} w-64`}
+            />
+            <button
+              type="submit"
+              className="border-line hover:border-line-strong rounded-full border px-4 py-1.5 text-sm"
+            >
+              Save to sidebar
+            </button>
+          </form>
+        ) : null}
+      </div>
+      {rows.length ? (
+        <RecordTable entity={entity} rows={rows} />
+      ) : (
+        <div className="border-line grid justify-items-start gap-3 rounded-xl border border-dashed p-6 text-sm">
+          {exportQuery.size ? (
+            <p>Nothing matches those filters.</p>
+          ) : (
+            <>
+              <p>No {entity.plural.toLowerCase()} yet.</p>
+              {entity.noCreate ? (
+                <p className="text-fg-muted">They arrive here from the forms on the website.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink href={`/admin/${entity.key}/new`}>
+                    Add the first {entity.singular.toLowerCase()}
+                  </ButtonLink>
+                  <ButtonLink href={`/admin/${entity.key}/import`} quiet>
+                    Import a spreadsheet
+                  </ButtonLink>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {entity.key === "contacts" && rows.length ? <EmailList emails={emailList(rows)} /> : null}
     </div>
