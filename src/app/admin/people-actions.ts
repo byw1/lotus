@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { site } from "@/config/site";
-import { requireAdmin } from "@/lib/admin/session";
+import { requireRole, RoleError } from "@/lib/admin/session";
 import {
   addCrew,
   addHeat,
@@ -29,7 +29,7 @@ import { sendVolunteerReminder } from "@/lib/volunteer-email";
 
 /**
  * Writes for the performer, dragon boat, volunteer and day-of pages. Each
- * calls `requireAdmin()` itself, like `actions.ts`, and each finishes with a
+ * checks for the editor role itself, like `actions.ts`, and each finishes with a
  * redirect back to the page it came from, so every button works as a plain
  * HTML form with JavaScript off — useful on a phone in a park.
  */
@@ -67,16 +67,29 @@ function back(formData: FormData, message?: string): never {
   redirect(`${url.pathname}${url.search}`);
 }
 
+/**
+ * Every write here needs at least the editor role. A viewer is sent back to
+ * the page with the reason rather than an error page.
+ */
+async function editor(formData: FormData): Promise<string> {
+  try {
+    return await requireRole("editor");
+  } catch (error) {
+    if (error instanceof RoleError) back(formData, error.message);
+    throw error;
+  }
+}
+
 /* Performers */
 
 export async function decidePerformer(formData: FormData): Promise<void> {
-  await requireAdmin();
-  await setPerformerStatus(await db(), id(formData), field(formData, "status"));
+  const author = await editor(formData);
+  await setPerformerStatus(await db(), id(formData), field(formData, "status"), author);
   back(formData);
 }
 
 export async function scheduleAct(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   const minutes = field(formData, "minutes");
   const error = await addSlot(await db(), year(formData), {
     performerId: Number(field(formData, "performer_id")),
@@ -90,7 +103,7 @@ export async function scheduleAct(formData: FormData): Promise<void> {
 }
 
 export async function unscheduleAct(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   await removeSlot(await db(), id(formData));
   back(formData);
 }
@@ -98,7 +111,7 @@ export async function unscheduleAct(formData: FormData): Promise<void> {
 /* Dragon boats */
 
 export async function addCrewMember(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   const error = await addCrew(
     await db(),
     id(formData, "team_id"),
@@ -110,19 +123,19 @@ export async function addCrewMember(formData: FormData): Promise<void> {
 }
 
 export async function toggleWaiver(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   await setWaiver(await db(), id(formData), field(formData, "signed") === "1");
   back(formData);
 }
 
 export async function removeCrewMember(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   await removeCrew(await db(), id(formData));
   back(formData);
 }
 
 export async function createHeat(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   const team = (name: string) => {
     const value = Number(field(formData, name));
     return Number.isInteger(value) && value > 0 ? value : null;
@@ -138,7 +151,7 @@ export async function createHeat(formData: FormData): Promise<void> {
 }
 
 export async function saveHeatResult(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   const error = await recordHeatResult(
     await db(),
     id(formData),
@@ -149,7 +162,7 @@ export async function saveHeatResult(formData: FormData): Promise<void> {
 }
 
 export async function deleteHeat(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   await removeHeat(await db(), id(formData));
   back(formData);
 }
@@ -157,20 +170,20 @@ export async function deleteHeat(formData: FormData): Promise<void> {
 /* Volunteers */
 
 export async function changeSignup(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   await setSignupStatus(await db(), id(formData), field(formData, "status"));
   back(formData);
 }
 
 export async function addVolunteerToShift(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const author = await editor(formData);
   const name = field(formData, "name");
   if (!name) back(formData, "Enter the volunteer's name.");
   const result = await signUpForShift(await db(), id(formData, "shift_id"), {
     name,
     email: field(formData, "email") || null,
     phone: field(formData, "phone") || null,
-    source: "Added by the committee",
+    source: `Added by ${author}`,
   });
   back(formData, result.ok ? undefined : result.message);
 }
@@ -180,7 +193,7 @@ export async function addVolunteerToShift(formData: FormData): Promise<void> {
  * one first; this only runs when the person ticks the confirmation box.
  */
 export async function sendShiftReminders(formData: FormData): Promise<void> {
-  await requireAdmin();
+  await editor(formData);
   if (formData.get("confirm") !== "on") back(formData, "Tick the box to confirm the send.");
   const database = await db();
   const due = await remindersDue(database, year(formData), field(formData, "day"));
@@ -208,14 +221,14 @@ export async function sendShiftReminders(formData: FormData): Promise<void> {
 /* Day of */
 
 export async function checkInVendor(formData: FormData): Promise<void> {
-  const admin = await requireAdmin();
+  const admin = await editor(formData);
   if (field(formData, "undo") === "1") await undoBoothCheckIn(await db(), id(formData));
   else await checkInBooth(await db(), id(formData), admin);
   back(formData);
 }
 
 export async function addIncident(formData: FormData): Promise<void> {
-  const admin = await requireAdmin();
+  const admin = await editor(formData);
   const error = await logIncident(await db(), year(formData), {
     kind: field(formData, "kind"),
     summary: field(formData, "summary"),
@@ -226,7 +239,7 @@ export async function addIncident(formData: FormData): Promise<void> {
 }
 
 export async function closeIncident(formData: FormData): Promise<void> {
-  await requireAdmin();
-  await resolveIncident(await db(), id(formData), field(formData, "resolution") || null);
+  const author = await editor(formData);
+  await resolveIncident(await db(), id(formData), field(formData, "resolution") || null, author);
   back(formData);
 }

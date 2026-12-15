@@ -1,6 +1,8 @@
 import { NOW, type Db, type Row } from "@/lib/db";
 
+import { entities } from "./entities";
 import { clockLabel, hhmm, STAGES, FESTIVAL_DAYS, TIMES } from "./entities-people";
+import { createRecord, updateRecord } from "./repo";
 
 /**
  * Reads and writes for performers, dragon boat teams, volunteers and the
@@ -132,18 +134,22 @@ export async function recordPeopleSubmission(
 
 export const PERFORMER_DECISIONS = ["accepted", "declined", "waitlisted", "reviewing"] as const;
 
-export async function setPerformerStatus(db: Db, id: number, status: string): Promise<boolean> {
+/**
+ * Accept, decline, waitlist or review an act. Goes through `repo.ts` so it
+ * shows in Recent changes and can be undone. A declined act comes off the
+ * schedule (slots are not in the change history).
+ */
+export async function setPerformerStatus(
+  db: Db,
+  id: number,
+  status: string,
+  author?: string | null,
+): Promise<boolean> {
   if (!(PERFORMER_DECISIONS as readonly string[]).includes(status)) return false;
-  await db.batch([
-    {
-      text: `UPDATE performers SET status = $1, updated_at = ${NOW} WHERE id = $2`,
-      params: [status, id],
-    },
-    // A declined act comes off the schedule.
-    ...(status === "declined"
-      ? [{ text: "DELETE FROM performance_slots WHERE performer_id = $1", params: [id] }]
-      : []),
-  ]);
+  await updateRecord(db, entities.performers, id, { status }, author);
+  if (status === "declined") {
+    await db.query("DELETE FROM performance_slots WHERE performer_id = $1", [id]);
+  }
   return true;
 }
 
@@ -822,9 +828,18 @@ export async function logIncident(
   if (summary.length > 4000) return "Keep it under 4,000 characters.";
   if (!["incident", "medical", "lost", "found", "facilities", "other"].includes(input.kind))
     return "Choose a kind.";
-  await db.query(
-    "INSERT INTO incidents (festival_year, kind, summary, location, reported_by) VALUES ($1, $2, $3, $4, $5)",
-    [year, input.kind, summary, input.location?.trim() || null, input.reportedBy],
+  await createRecord(
+    db,
+    entities.incidents,
+    {
+      festival_year: year,
+      kind: input.kind,
+      status: "open",
+      summary,
+      location: input.location?.trim() || null,
+      reported_by: input.reportedBy,
+    },
+    input.reportedBy,
   );
   return null;
 }
@@ -833,11 +848,11 @@ export async function resolveIncident(
   db: Db,
   id: number,
   resolution: string | null,
+  author?: string | null,
 ): Promise<void> {
-  await db.query(
-    `UPDATE incidents SET status = 'resolved', resolution = COALESCE($1, resolution), updated_at = ${NOW} WHERE id = $2`,
-    [resolution?.trim() || null, id],
-  );
+  const values: Record<string, unknown> = { status: "resolved" };
+  if (resolution?.trim()) values.resolution = resolution.trim();
+  await updateRecord(db, entities.incidents, id, values, author);
 }
 
 export async function openIncidents(db: Db, year: number): Promise<Row[]> {

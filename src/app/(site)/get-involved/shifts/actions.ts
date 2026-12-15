@@ -29,7 +29,7 @@ const schema = z.object({
   shiftIds: z
     .array(z.coerce.number().int().positive())
     .min(1, { message: "Choose at least one shift." })
-    .max(8),
+    .max(6, { message: "Choose up to six shifts at a time." }),
   ageOk: z.literal(true, { message: "Volunteers must be 14 or older." }),
   under18: z.boolean().optional(),
   homepage: z.string().optional(),
