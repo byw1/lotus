@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { CopyButton } from "@/components/admin/CopyButton";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
 import { getEntity } from "@/lib/crm/entities";
-import { listRecords } from "@/lib/crm/repo";
+import { emailList, listRecords } from "@/lib/crm/repo";
 import { getDb } from "@/lib/db";
 
 export async function generateMetadata({
@@ -105,6 +106,37 @@ export default async function EntityList({ params, searchParams }: PageProps<"/a
         {rows.length === 1 ? "1 record" : `${rows.length} records`}
       </p>
       <RecordTable entity={entity} rows={rows} />
+
+      {entity.key === "contacts" && rows.length ? <EmailList emails={emailList(rows)} /> : null}
     </div>
+  );
+}
+
+function EmailList({ emails }: { emails: string[] }) {
+  if (!emails.length) return null;
+  const joined = emails.join(", ");
+  return (
+    <section
+      aria-labelledby="email-list"
+      className="border-line grid max-w-3xl gap-2 rounded-xl border p-4"
+    >
+      <h2 id="email-list" className="font-medium">
+        Email everyone shown ({emails.length})
+      </h2>
+      <p className="text-fg-muted text-xs">
+        Filter the list above first. People marked “do not contact” are left out. Paste into BCC,
+        never To.
+      </p>
+      <textarea
+        readOnly
+        value={joined}
+        rows={3}
+        aria-label="Email addresses"
+        className="border-line rounded-lg border p-2 text-sm"
+      />
+      <div>
+        <CopyButton text={joined} label="Copy addresses" />
+      </div>
+    </section>
   );
 }

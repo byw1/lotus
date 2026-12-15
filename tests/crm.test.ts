@@ -11,7 +11,17 @@ import {
   verifyPassword,
 } from "../src/lib/admin/auth";
 import { entities } from "../src/lib/crm/entities";
-import { createRecord, dashboard, exportCsv, listRecords, updateRecord } from "../src/lib/crm/repo";
+import {
+  createRecord,
+  dashboard,
+  emailList,
+  exportCsv,
+  getRecord,
+  listRecords,
+  searchEverything,
+  setBoardValue,
+  updateRecord,
+} from "../src/lib/crm/repo";
 import { runSeed } from "../src/lib/crm/seed";
 import { seedContacts, seedOrganizations } from "../src/lib/crm/seed-data";
 import { addSubmissionToCrm, insertSubmission } from "../src/lib/crm/submissions";
@@ -122,7 +132,7 @@ describe("the operations database", () => {
     });
 
     const second = await runSeed(db);
-    assert.deepEqual(Object.values(second), [0, 0, 0, 0, 0, 0]);
+    assert.ok(Object.values(second).every((n) => n === 0));
     const [again] = await listRecords(db, entities.organizations, { q: "KTLA" });
     assert.equal(again.notes, "Edited by the board");
   });
@@ -173,6 +183,41 @@ describe("the operations database", () => {
     assert.equal(booths[0].booth_type, "boutique");
     const contacts = await db.query("SELECT * FROM contacts WHERE organization_id = $1", [orgId]);
     assert.equal(contacts[0].email, "pat@example.org");
+  });
+
+  it("moves a card only to a stage that exists", async () => {
+    const [row] = await listRecords(db, entities.sponsorships, {
+      q: "KTLA",
+      filters: { festival_year: "2027" },
+    });
+    const id = Number(row.id);
+    assert.equal(await setBoardValue(db, entities.sponsorships, id, "contacted"), true);
+    assert.equal((await getRecord(db, entities.sponsorships, id))?.stage, "contacted");
+    assert.equal(await setBoardValue(db, entities.sponsorships, id, "nonsense"), false);
+    assert.equal(
+      await setBoardValue(db, entities.organizations, id, "prospect"),
+      false,
+      "no board on organizations",
+    );
+  });
+
+  it("searches across record types", async () => {
+    const hits = await searchEverything(db, "Echo Park");
+    const kinds = new Set(hits.map((hit) => hit.entity.key));
+    assert.ok(kinds.has("organizations"));
+    assert.ok(kinds.has("answers"));
+  });
+
+  it("builds a de-duplicated email list without do-not-contact people", () => {
+    assert.deepEqual(
+      emailList([
+        { email: "A@example.org" },
+        { email: "a@example.org" },
+        { email: "b@example.org", do_not_contact: true },
+        { email: null },
+      ]),
+      ["a@example.org"],
+    );
   });
 
   it("exports CSV with readable values", async () => {

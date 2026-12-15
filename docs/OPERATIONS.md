@@ -17,10 +17,22 @@ Next.js app and deploys with the site.
 | **Grants and funding** | Grants, council funds, in-kind programs and nonprofit perks: amount, deadline (or approximate timing), match, eligibility, status and who is writing it |
 | **Tasks** | The board's to-do list, by area and due date |
 | **Activity log** | Calls, emails, meetings and notes against an organization |
+| **Grant answer bank** | Reusable, sourced answers for applications (who we are, history, audience, program, partners, budget) with word counts and a copy button. Gaps the board must fill are in [brackets] |
 | **Website inbox** | Every application sent through the site's forms. *Add to CRM* turns one into an organization, a contact, and a booth or sponsorship for this year's festival |
 
 Every list has search, filters, and **Download CSV** (filtered the same way),
 for mail merges, the City, or a spreadsheet.
+
+Made to be quick to use:
+
+- **Boards** for the sponsor pipeline, vendors, grants and tasks: a column per
+  stage, and one click moves a card forward or back.
+- **Search everything** from the box at the top of every page.
+- **Log a call in one line** on any organization's page; it is dated today
+  and signed with your account.
+- **Email everyone shown**: filter the contacts list, then copy the addresses
+  for a BCC line. People marked *Do not contact* are left out.
+- Emails and websites in tables are links.
 
 ## Where the starting data came from
 

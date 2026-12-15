@@ -26,6 +26,20 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           Lotus Festival <span className="text-fg-muted">operations</span>
         </Link>
         {admin ? (
+          <form role="search" action="/admin/search" className="min-w-48 flex-1 md:max-w-md">
+            <label htmlFor="global-search" className="sr-only">
+              Search everything
+            </label>
+            <input
+              id="global-search"
+              name="q"
+              type="search"
+              placeholder="Search everything…"
+              className="border-line w-full rounded-full border px-4 py-1.5 text-sm"
+            />
+          </form>
+        ) : null}
+        {admin ? (
           <div className="ml-auto flex items-center gap-4 text-sm">
             <span className="text-fg-muted">{admin}</span>
             <form action={signOut}>
@@ -48,6 +62,23 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   Dashboard
                 </Link>
               </li>
+              {(["sponsorships", "booths", "grants", "tasks"] as const).map((key) => (
+                <li key={`board-${key}`}>
+                  <Link
+                    href={`/admin/board/${key}`}
+                    className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                  >
+                    {key === "sponsorships"
+                      ? "Sponsor pipeline"
+                      : key === "booths"
+                        ? "Vendor board"
+                        : key === "grants"
+                          ? "Grants board"
+                          : "Task board"}
+                  </Link>
+                </li>
+              ))}
+              <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>
                   <Link

@@ -82,9 +82,11 @@ export async function createRecord(
   entity: EntityDef,
   values: Record<string, unknown>,
 ): Promise<number> {
+  // A blank value is left out rather than sent as NULL, so the column's own
+  // default applies (an activity logged with no date is dated today).
   const columns = editable(entity)
     .map((field) => field.name)
-    .filter((name) => name in values);
+    .filter((name) => values[name] !== null && values[name] !== undefined);
   const rows = await db.query<{ id: number }>(
     `INSERT INTO ${ident(entity.table)} (${columns.map(ident).join(", ")})
      VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")}) RETURNING id`,
@@ -250,4 +252,55 @@ export async function dashboard(db: Db, year: number, today: string): Promise<Da
     followUps,
     newSubmissions: Number(submissions[0]?.count ?? 0),
   };
+}
+
+/** Set an entity's board field (stage or status), validated against its options. */
+export async function setBoardValue(
+  db: Db,
+  entity: EntityDef,
+  id: number,
+  value: string,
+): Promise<boolean> {
+  const field = entity.fields.find((candidate) => candidate.name === entity.boardField);
+  if (!field || !field.options?.some((option) => option.value === value)) return false;
+  await db.query(
+    `UPDATE ${ident(entity.table)} SET ${ident(field.name)} = $1, updated_at = now() WHERE id = $2`,
+    [value, id],
+  );
+  return true;
+}
+
+export type SearchHit = { entity: EntityDef; id: number; title: string; detail: string };
+
+/** One search box over everything: organizations, contacts, grants, tasks and answers. */
+export async function searchEverything(db: Db, q: string): Promise<SearchHit[]> {
+  const term = q.trim();
+  if (term.length < 2) return [];
+  const keys = ["organizations", "contacts", "grants", "tasks", "answers", "submissions"] as const;
+  const results = await Promise.all(
+    keys.map(async (key) => {
+      const entity = entities[key];
+      const rows = await listRecords(db, entity, { q: term, limit: 15 });
+      const detailField = entity.fields.find(
+        (field) => field.list && field.name !== entity.titleField,
+      );
+      return rows.map((row) => ({
+        entity,
+        id: Number(row.id),
+        title: String(row[entity.titleField] ?? ""),
+        detail: detailField ? displayValue(detailField, row) : "",
+      }));
+    }),
+  );
+  return results.flat();
+}
+
+/** Addresses for a mail merge or a BCC line, skipping anyone marked do-not-contact. */
+export function emailList(rows: Row[]): string[] {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const email = typeof row.email === "string" ? row.email.trim().toLowerCase() : "";
+    if (email && !row.do_not_contact) seen.add(email);
+  }
+  return [...seen];
 }

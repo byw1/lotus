@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/db";
 
 import {
+  seedAnswers,
   seedBooths,
   seedContacts,
   seedGrants,
@@ -10,7 +11,7 @@ import {
 } from "./seed-data";
 
 export type SeedReport = Record<
-  "organizations" | "contacts" | "sponsorships" | "booths" | "grants" | "tasks",
+  "organizations" | "contacts" | "sponsorships" | "booths" | "grants" | "tasks" | "answers",
   number
 >;
 
@@ -27,6 +28,7 @@ export async function runSeed(db: Db): Promise<SeedReport> {
     booths: 0,
     grants: 0,
     tasks: 0,
+    answers: 0,
   };
 
   for (const org of seedOrganizations) {
@@ -157,6 +159,16 @@ export async function runSeed(db: Db): Promise<SeedReport> {
       ],
     );
     report.tasks += inserted.length;
+  }
+
+  for (const answer of seedAnswers) {
+    const inserted = await db.query(
+      `INSERT INTO answers (title, category, body, notes, source)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (lower(title)) DO NOTHING RETURNING id`,
+      [answer.title, answer.category, answer.body, answer.notes ?? null, answer.source],
+    );
+    report.answers += inserted.length;
   }
 
   return report;

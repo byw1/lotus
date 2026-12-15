@@ -47,7 +47,8 @@ export type EntityKey =
   | "grants"
   | "tasks"
   | "activities"
-  | "submissions";
+  | "submissions"
+  | "answers";
 
 export type EntityDef = {
   key: EntityKey;
@@ -64,6 +65,8 @@ export type EntityDef = {
   orderBy: string;
   /** Records arrive from the website rather than being created here. */
   noCreate?: boolean;
+  /** A select field whose values make the columns of a board view. */
+  boardField?: string;
 };
 
 const o = (...pairs: [string, string][]): Option[] =>
@@ -170,6 +173,17 @@ export const ACTIVITY_KINDS = o(
   ["meeting", "Meeting"],
 );
 
+export const ANSWER_CATEGORIES = o(
+  ["organization", "About the organization"],
+  ["mission", "Mission and history"],
+  ["program", "The festival program"],
+  ["audience", "Audience and community served"],
+  ["impact", "Impact and outcomes"],
+  ["budget", "Budget and finances"],
+  ["partners", "Partners and governance"],
+  ["other", "Other"],
+);
+
 export const SUBMISSION_FORMS = o(
   ["vendor", "Vendor"],
   ["foodBooth", "Food booth"],
@@ -271,6 +285,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     titleField: "organization_id",
     search: ["notes", "next_step", "owner", "in_kind_description"],
     orderBy: "t.festival_year DESC, t.stage, t.id",
+    boardField: "stage",
     fields: [
       {
         name: "organization_id",
@@ -324,6 +339,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     titleField: "organization_id",
     search: ["notes", "booth_number"],
     orderBy: "t.festival_year DESC, t.booth_type, lower(org.name), t.id",
+    boardField: "status",
     fields: [
       {
         name: "organization_id",
@@ -373,6 +389,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     titleField: "name",
     search: ["name", "eligibility", "notes", "timing_note"],
     orderBy: "t.deadline NULLS LAST, lower(t.name)",
+    boardField: "status",
     fields: [
       { name: "name", label: "Program", type: "text", required: true, list: true },
       { name: "funder_id", label: "Funder", type: "organization", list: true },
@@ -422,6 +439,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     titleField: "title",
     search: ["title", "notes", "owner"],
     orderBy: "(t.status = 'done'), t.due_on NULLS LAST, t.id",
+    boardField: "status",
     fields: [
       { name: "title", label: "Task", type: "text", required: true, list: true },
       {
@@ -516,6 +534,32 @@ export const entities: Record<EntityKey, EntityDef> = {
       notes,
     ],
   },
+  answers: {
+    key: "answers",
+    table: "answers",
+    singular: "Answer",
+    plural: "Grant answer bank",
+    description:
+      "Reusable, fact-checked answers for grant and sponsor applications: who the festival is, what it does, who it serves. Copy them into an application, then tailor. Every fact needs a source.",
+    titleField: "title",
+    search: ["title", "body", "notes"],
+    orderBy: "t.category, lower(t.title)",
+    fields: [
+      { name: "title", label: "Question or prompt", type: "text", required: true, list: true },
+      {
+        name: "category",
+        label: "Category",
+        type: "select",
+        options: ANSWER_CATEGORIES,
+        list: true,
+        filter: true,
+        defaultValue: "organization",
+      },
+      { name: "body", label: "Answer", type: "textarea", required: true },
+      notes,
+      source,
+    ],
+  },
 };
 
 export const entityOrder: readonly EntityKey[] = [
@@ -526,6 +570,7 @@ export const entityOrder: readonly EntityKey[] = [
   "grants",
   "tasks",
   "activities",
+  "answers",
   "submissions",
 ];
 
