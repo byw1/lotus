@@ -17,6 +17,7 @@ import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-prov
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore generated at build time by `opennextjs-cloudflare build`
 import { default as nextHandler } from "./.open-next/worker.js";
+import { hasRole } from "./src/lib/admin/auth";
 import { fromD1, migrate, type D1Like, type Db } from "./src/lib/db";
 import { authorize, SCOPES } from "./src/mcp/authorize";
 import { handleMcp } from "./src/mcp/server";
@@ -53,7 +54,7 @@ const mcpHandler = {
     if (!email || !stillAnAdmin(email)) {
       return new Response("This account no longer has access.", { status: 403 });
     }
-    const canWrite = ctx.auth?.scope?.includes("crm:write") ?? false;
+    const canWrite = (ctx.auth?.scope?.includes("crm:write") ?? false) && hasRole(email, "editor");
     return handleMcp(request, await database(env), email, { canWrite });
   },
 };

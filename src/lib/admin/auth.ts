@@ -157,3 +157,33 @@ export function verifyAdminToken(token: string | undefined, now = Date.now()): s
   const email = Buffer.from(parts[1], "base64url").toString();
   return adminUsers().has(email) ? email : null;
 }
+
+/**
+ * What an account may do. Set in `ADMIN_ROLES` as `email:role` pairs, comma
+ * or newline separated; anyone signed in who is not listed is an `admin`, so
+ * existing accounts keep working unchanged.
+ *
+ *   - viewer: can look and search, nothing else
+ *   - editor: can add, edit, log, import, move stages, undo and ask Claude
+ *   - admin:  also delete, merge duplicates, roll over the year, load data
+ */
+export type Role = "viewer" | "editor" | "admin";
+const RANK: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 };
+
+export function roleOf(email: string): Role {
+  for (const entry of (process.env.ADMIN_ROLES ?? "").split(/[,\n]/)) {
+    const at = entry.lastIndexOf(":");
+    if (at <= 0) continue;
+    if (entry.slice(0, at).trim().toLowerCase() !== email.toLowerCase()) continue;
+    const role = entry
+      .slice(at + 1)
+      .trim()
+      .toLowerCase();
+    if (role === "viewer" || role === "editor" || role === "admin") return role;
+  }
+  return "admin";
+}
+
+export function hasRole(email: string, needed: Role): boolean {
+  return RANK[roleOf(email)] >= RANK[needed];
+}

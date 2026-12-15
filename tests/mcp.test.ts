@@ -83,3 +83,16 @@ describe("the Claude connector (MCP)", () => {
     assert.equal(unknown.isError, true);
   });
 });
+
+describe("roles", () => {
+  it("treats unlisted accounts as admins and ranks viewer < editor < admin", async () => {
+    const { hasRole, roleOf } = await import("../src/lib/admin/auth");
+    process.env.ADMIN_ROLES = "viewer@example.org:viewer, Editor@example.org:editor";
+    assert.equal(roleOf("someone@example.org"), "admin");
+    assert.equal(roleOf("editor@example.org"), "editor");
+    assert.equal(hasRole("viewer@example.org", "editor"), false);
+    assert.equal(hasRole("editor@example.org", "editor"), true);
+    assert.equal(hasRole("editor@example.org", "admin"), false);
+    delete process.env.ADMIN_ROLES;
+  });
+});

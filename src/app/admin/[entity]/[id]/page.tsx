@@ -8,6 +8,7 @@ import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
+import { hasRole } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
 import { isClaudeConfigured, type AskKind } from "@/lib/ai/claude";
 import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
@@ -53,7 +54,7 @@ function title(
 }
 
 export default async function RecordPage({ params }: PageProps<"/admin/[entity]/[id]">) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { entity: key, id: idText } = await params;
   const entity = getEntity(key);
   const id = Number(idText);
@@ -94,7 +95,7 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         </section>
       ) : null}
 
-      {isClaudeConfigured() && ASK[entity.key] ? (
+      {isClaudeConfigured() && ASK[entity.key] && hasRole(admin, "editor") ? (
         <AskClaude
           kinds={ASK[entity.key]!}
           ask={askClaudeAbout.bind(null, entity.key, id)}
@@ -128,26 +129,28 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         </div>
       </details>
 
-      <details className="border-line max-w-md rounded-xl border p-4 text-sm">
-        <summary className="cursor-pointer font-medium">
-          Delete this {entity.singular.toLowerCase()}
-        </summary>
-        <p className="text-fg-muted my-3">
-          You can undo this from Recent changes.
-          {entity.key === "organizations"
-            ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
-            : ""}{" "}
-          Consider downloading a CSV first.
-        </p>
-        <form action={removeRecord.bind(null, entity.key, id)}>
-          <button
-            type="submit"
-            className="bg-rose-solid hover:bg-rose-deep rounded-full px-4 py-2 text-white"
-          >
-            Delete permanently
-          </button>
-        </form>
-      </details>
+      {hasRole(admin, "admin") ? (
+        <details className="border-line max-w-md rounded-xl border p-4 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Delete this {entity.singular.toLowerCase()}
+          </summary>
+          <p className="text-fg-muted my-3">
+            You can undo this from Recent changes.
+            {entity.key === "organizations"
+              ? " Its sponsorships, booths and activity log are deleted with it; its contacts and grants are kept but unlinked."
+              : ""}{" "}
+            Consider downloading a CSV first.
+          </p>
+          <form action={removeRecord.bind(null, entity.key, id)}>
+            <button
+              type="submit"
+              className="bg-rose-solid hover:bg-rose-deep rounded-full px-4 py-2 text-white"
+            >
+              Delete permanently
+            </button>
+          </form>
+        </details>
+      ) : null}
 
       <p className="text-fg-subtle text-xs">
         Created {String(record.created_at).slice(0, 10)} · updated{" "}

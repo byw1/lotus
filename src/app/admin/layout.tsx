@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { entities, entityOrder } from "@/lib/crm/entities";
+import { roleOf } from "@/lib/admin/auth";
 import { currentAdmin } from "@/lib/admin/session";
 
 import { CommandPalette } from "@/components/admin/CommandPalette";
@@ -77,7 +78,10 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         {admin ? (
           <div className="ml-auto flex items-center gap-4 text-sm">
             <CommandPalette commands={paletteCommands()} find={quickFind} />
-            <span className="text-fg-muted">{admin}</span>
+            <span className="text-fg-muted">
+              {admin}
+              {roleOf(admin) === "admin" ? "" : ` · ${roleOf(admin)}`}
+            </span>
             <form action={signOut}>
               <button type="submit" className="text-lake underline-offset-4 hover:underline">
                 Sign out

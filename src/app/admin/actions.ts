@@ -13,7 +13,8 @@ import {
   isAdminConfigured,
   safeNext,
 } from "@/lib/admin/auth";
-import { requireAdmin } from "@/lib/admin/session";
+import { requireAdmin, requireRole, RoleError } from "@/lib/admin/session";
+import type { Role } from "@/lib/admin/auth";
 import { ASK_KINDS, askClaude, type AskKind, type AskResult } from "@/lib/ai/claude";
 import { entities, getEntity } from "@/lib/crm/entities";
 import {
@@ -99,6 +100,16 @@ export async function signOut(): Promise<void> {
   redirect("/admin/login");
 }
 
+/** The signed-in email if the account has at least `role`, otherwise why not. */
+async function allowed(role: Role): Promise<string | { denied: string }> {
+  try {
+    return await requireRole(role);
+  } catch (error) {
+    if (error instanceof RoleError) return { denied: error.message };
+    throw error;
+  }
+}
+
 async function dbOrThrow() {
   const db = await getDb();
   if (!db) throw new Error("The database is not configured.");
@@ -121,7 +132,8 @@ export async function saveRecord(
   _previous: AdminFormState,
   formData: FormData,
 ): Promise<AdminFormState> {
-  const author = await requireAdmin();
+  const author = await allowed("editor");
+  if (typeof author !== "string") return { status: "error", message: author.denied };
   const entity = getEntity(entityKey);
   if (!entity) return { status: "error", message: "Unknown record type." };
 
@@ -159,7 +171,8 @@ export async function saveRecord(
 }
 
 export async function removeRecord(entityKey: string, id: number): Promise<void> {
-  const author = await requireAdmin();
+  const author = await allowed("admin");
+  if (typeof author !== "string") redirect(`/admin?done=${encodeURIComponent(author.denied)}`);
   const entity = getEntity(entityKey);
   if (!entity) return;
   await deleteRecord(await dbOrThrow(), entity, id, author);
@@ -168,7 +181,8 @@ export async function removeRecord(entityKey: string, id: number): Promise<void>
 }
 
 export async function addToCrm(submissionId: number): Promise<void> {
-  await requireAdmin();
+  const who = await allowed("editor");
+  if (typeof who !== "string") redirect(`/admin?done=${encodeURIComponent(who.denied)}`);
   const orgId = await addSubmissionToCrm(await dbOrThrow(), submissionId, site.year);
   revalidatePath("/admin", "layout");
   redirect(`/admin/${entities.organizations.key}/${orgId}`);
@@ -180,14 +194,16 @@ export async function addToCrm(submissionId: number): Promise<void> {
  * filled without a terminal. Idempotent, like `npm run db:seed`.
  */
 export async function loadStartingData(): Promise<void> {
-  await requireAdmin();
+  const who = await allowed("admin");
+  if (typeof who !== "string") redirect(`/admin?done=${encodeURIComponent(who.denied)}`);
   await runSeed(await dbOrThrow());
   revalidatePath("/admin", "layout");
 }
 
 /** One-click stage or status change, from a board column or a record page. */
 export async function moveOnBoard(entityKey: string, id: number, value: string): Promise<void> {
-  const author = await requireAdmin();
+  const author = await allowed("editor");
+  if (typeof author !== "string") redirect(`/admin?done=${encodeURIComponent(author.denied)}`);
   const entity = getEntity(entityKey);
   if (!entity) return;
   await setBoardValue(await dbOrThrow(), entity, id, value, author);
@@ -200,7 +216,8 @@ export async function logActivity(
   _previous: AdminFormState,
   formData: FormData,
 ): Promise<AdminFormState> {
-  const author = await requireAdmin();
+  const author = await allowed("editor");
+  if (typeof author !== "string") return { status: "error", message: author.denied };
   const summary = String(formData.get("summary") ?? "").trim();
   const kind = String(formData.get("kind") ?? "note");
   if (!summary) return { status: "error", message: "Write what happened first." };
@@ -229,7 +246,8 @@ export async function askClaudeAbout(
   kind: string,
   input: string,
 ): Promise<AskResult> {
-  await requireAdmin();
+  const who = await allowed("editor");
+  if (typeof who !== "string") return { ok: false, message: who.denied };
   if (!(ASK_KINDS as readonly string[]).includes(kind)) {
     return { ok: false, message: "Unknown request." };
   }
@@ -259,7 +277,8 @@ export async function quickFind(q: string): Promise<QuickHit[]> {
 
 /** Undo one change from the history. Lands back on the record, or the list it was in. */
 export async function undoLastChange(changeId: number): Promise<void> {
-  await requireAdmin();
+  const who = await allowed("editor");
+  if (typeof who !== "string") redirect(`/admin?done=${encodeURIComponent(who.denied)}`);
   const result = await undoChange(await dbOrThrow(), changeId);
   revalidatePath("/admin", "layout");
   redirect(
@@ -283,7 +302,8 @@ export async function importCsv(
   _previous: ImportState,
   formData: FormData,
 ): Promise<ImportState> {
-  const author = await requireAdmin();
+  const author = await allowed("editor");
+  if (typeof author !== "string") return { status: "error", message: author.denied };
   const entity = getEntity(entityKey);
   if (!entity || entity.noCreate) return { status: "error", message: "These can't be imported." };
   const csv = String(formData.get("csv") ?? "");
@@ -315,7 +335,8 @@ export async function importCsv(
 }
 
 export async function undoImport(batch: string): Promise<void> {
-  await requireAdmin();
+  const who = await allowed("editor");
+  if (typeof who !== "string") redirect(`/admin?done=${encodeURIComponent(who.denied)}`);
   const result = await undoBatch(await dbOrThrow(), batch);
   revalidatePath("/admin", "layout");
   redirect(
@@ -331,7 +352,8 @@ export async function mergeDuplicate(
   keepId: number,
   dropId: number,
 ): Promise<void> {
-  const author = await requireAdmin();
+  const author = await allowed("admin");
+  if (typeof author !== "string") redirect(`/admin?done=${encodeURIComponent(author.denied)}`);
   const entity = getEntity(entityKey);
   if (!entity) return;
   const merged = await mergeRecords(await dbOrThrow(), entity, keepId, dropId, author);
