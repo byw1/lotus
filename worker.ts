@@ -95,7 +95,9 @@ function providerFor(request: Request): OAuthProvider<Env> {
   return provider;
 }
 
-export default {
+const worker = {
   fetch: (request: Request, env: Env, ctx: Ctx) =>
     providerFor(request).fetch(request, env, ctx as never),
 };
+
+export default worker;

@@ -331,7 +331,7 @@ export async function importCsv(
   return {
     status: "imported",
     batch,
-    message: `Added ${added} ${entity.plural.toLowerCase()}.`,
+    message: `Added ${added} ${added === 1 ? entity.singular.toLowerCase() : entity.plural.toLowerCase()}.`,
   };
 }
 
