@@ -4,7 +4,9 @@ import Link from "next/link";
 import { entities, entityOrder } from "@/lib/crm/entities";
 import { currentAdmin } from "@/lib/admin/session";
 
-import { signOut } from "./actions";
+import { CommandPalette } from "@/components/admin/CommandPalette";
+
+import { quickFind, signOut, type QuickHit } from "./actions";
 
 export const metadata: Metadata = {
   title: { default: "Operations", template: "%s — Lotus Festival operations" },
@@ -16,6 +18,38 @@ export const metadata: Metadata = {
  * grants tracker and to-do list. Separate chrome from the public site, and
  * its own sign-in (see `lib/admin/auth.ts`).
  */
+/** The palette's fixed commands: every list and board, and every "new" form. */
+function paletteCommands(): QuickHit[] {
+  const boards: QuickHit[] = (["sponsorships", "booths", "grants", "tasks"] as const).map(
+    (key) => ({
+      href: `/admin/board/${key}`,
+      label: `${entities[key].plural} board`,
+      detail: "",
+      group: "Board",
+    }),
+  );
+  const lists: QuickHit[] = entityOrder.map((key) => ({
+    href: `/admin/${key}`,
+    label: entities[key].plural,
+    detail: "",
+    group: "List",
+  }));
+  const creates: QuickHit[] = entityOrder
+    .filter((key) => !entities[key].noCreate)
+    .map((key) => ({
+      href: `/admin/${key}/new`,
+      label: `New ${entities[key].singular.toLowerCase()}`,
+      detail: "",
+      group: "Create",
+    }));
+  return [
+    { href: "/admin", label: "Dashboard", detail: "", group: "Page" },
+    ...boards,
+    ...lists,
+    ...creates,
+  ];
+}
+
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const admin = await currentAdmin();
 
@@ -41,6 +75,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         ) : null}
         {admin ? (
           <div className="ml-auto flex items-center gap-4 text-sm">
+            <CommandPalette commands={paletteCommands()} find={quickFind} />
             <span className="text-fg-muted">{admin}</span>
             <form action={signOut}>
               <button type="submit" className="text-lake underline-offset-4 hover:underline">

@@ -16,7 +16,13 @@ import {
 import { requireAdmin } from "@/lib/admin/session";
 import { ASK_KINDS, askClaude, type AskKind, type AskResult } from "@/lib/ai/claude";
 import { entities, getEntity } from "@/lib/crm/entities";
-import { createRecord, deleteRecord, setBoardValue, updateRecord } from "@/lib/crm/repo";
+import {
+  createRecord,
+  deleteRecord,
+  searchEverything,
+  setBoardValue,
+  updateRecord,
+} from "@/lib/crm/repo";
 import { runSeed } from "@/lib/crm/seed";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
@@ -230,4 +236,20 @@ export async function askClaudeAbout(
     return { ok: false, message: "That is a lot of drafts in a short time. Wait a minute." };
   }
   return askClaude(await dbOrThrow(), entityKey, id, kind as AskKind, String(input ?? ""));
+}
+
+export type QuickHit = { href: string; label: string; detail: string; group: string };
+
+/** Search for the command palette (Cmd-K). Read-only. */
+export async function quickFind(q: string): Promise<QuickHit[]> {
+  await requireAdmin();
+  const db = await getDb();
+  if (!db) return [];
+  const hits = await searchEverything(db, String(q ?? "").slice(0, 200));
+  return hits.slice(0, 30).map((hit) => ({
+    href: `/admin/${hit.entity.key}/${hit.id}`,
+    label: hit.title,
+    detail: hit.detail,
+    group: hit.entity.plural,
+  }));
 }
