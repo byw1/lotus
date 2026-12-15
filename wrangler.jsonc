@@ -7,7 +7,9 @@
  * or in the dashboard (Workers & Pages → lotus-festival → Settings →
  * Variables and Secrets): PREVIEW_PASSWORD, PREVIEW_SESSION_SECRET,
  * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET,
- * and for the back-office automations CALENDAR_FEED_TOKEN and DIGEST_TO.
+ * for the back-office automations CALENDAR_FEED_TOKEN and DIGEST_TO, and
+ * optionally VENDOR_LINK_SECRET (signs vendors' paperwork links; falls back
+ * to ADMIN_SESSION_SECRET).
  */
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -43,12 +45,24 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
 
   /*
-   * Nightly backups of the database (src/lib/ops/backup.ts), in a bucket of
-   * their own so nothing else can overwrite them. With no bucket_name, the
-   * first `wrangler deploy` creates the bucket and links it; the dashboard
-   * shows its name. See docs/OPERATIONS.md, "Automations".
+   * Two private R2 buckets. R2 has to be enabled on the account first, in
+   * the dashboard under R2.
+   *
+   * DOCUMENTS: files attached to records: vendor permits, insurance
+   * certificates, receipts (src/lib/documents). Nothing in it is public;
+   * files are only served through /admin or a vendor's own signed link.
+   * Create it once with `npx wrangler r2 bucket create lotus-festival-documents`.
+   *
+   * BACKUPS: the nightly database backups (src/lib/ops/backup.ts), kept apart
+   * so nothing else can overwrite them. With no bucket_name, the first
+   * `wrangler deploy` creates the bucket and links it; the dashboard shows
+   * its name. See docs/OPERATIONS.md, "Automations".
    */
   "r2_buckets": [
+    {
+      "binding": "DOCUMENTS",
+      "bucket_name": "lotus-festival-documents",
+    },
     {
       "binding": "BACKUPS",
     },

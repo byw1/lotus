@@ -7,6 +7,13 @@
  * identifiers that ever reach SQL; nothing from a request does.
  */
 
+import {
+  grantMoneyFields,
+  moneyEntities,
+  sponsorshipMoneyFields,
+  type MoneyEntityKey,
+} from "./entities-money";
+
 export type Option = { value: string; label: string };
 
 export type FieldType =
@@ -48,7 +55,8 @@ export type EntityKey =
   | "tasks"
   | "activities"
   | "submissions"
-  | "answers";
+  | "answers"
+  | MoneyEntityKey;
 
 export type EntityDef = {
   key: EntityKey;
@@ -327,6 +335,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       },
       notes,
       source,
+      ...sponsorshipMoneyFields,
     ],
   },
   booths: {
@@ -335,7 +344,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     singular: "Booth",
     plural: "Vendors and booths",
     description:
-      "Food, boutique, community and sponsor booths, one row per vendor per festival, with the permits and payment the City checks.",
+      "Food, boutique, community and sponsor booths, one row per vendor per festival. Each booth's page has its paperwork checklist: permits, insurance and fee.",
     titleField: "organization_id",
     search: ["notes", "booth_number"],
     orderBy: "t.festival_year DESC, t.booth_type, lower(org.name), t.id",
@@ -370,11 +379,6 @@ export const entities: Record<EntityKey, EntityDef> = {
       { name: "booth_number", label: "Booth number", type: "text", list: true },
       { name: "booth_size", label: "Booth size", type: "text", hint: "e.g. 10' × 10'" },
       { name: "fee_cents", label: "Booth fee", type: "money", list: true },
-      { name: "fee_paid", label: "Fee paid", type: "bool", list: true },
-      { name: "sellers_permit", label: "CA seller's permit seen", type: "bool" },
-      { name: "health_permit", label: "County health permit (food)", type: "bool" },
-      { name: "fire_permit", label: "LAFD permit (cooking)", type: "bool" },
-      { name: "insurance", label: "Insurance certificate", type: "bool" },
       notes,
       source,
     ],
@@ -428,6 +432,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       { name: "next_step", label: "Next step", type: "text" },
       notes,
       source,
+      ...grantMoneyFields,
     ],
   },
   tasks: {
@@ -560,6 +565,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       source,
     ],
   },
+  ...moneyEntities,
 };
 
 export const entityOrder: readonly EntityKey[] = [
@@ -572,6 +578,7 @@ export const entityOrder: readonly EntityKey[] = [
   "activities",
   "answers",
   "submissions",
+  "budget",
 ];
 
 export function getEntity(key: string): EntityDef | null {

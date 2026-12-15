@@ -6,7 +6,11 @@ import { ActivityForm } from "@/components/admin/ActivityForm";
 import { AskClaude } from "@/components/admin/AskClaude";
 import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
+import { Documents } from "@/components/admin/Documents";
+import { GrantMoney } from "@/components/admin/money/GrantMoney";
+import { SponsorshipMoney } from "@/components/admin/money/SponsorshipMoney";
 import { RecordForm } from "@/components/admin/RecordForm";
+import { BoothCompliance } from "@/components/admin/vendors/BoothCompliance";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { hasRole } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
@@ -27,6 +31,10 @@ import {
 } from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
+
+function laToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+}
 
 /** Which Claude drafts make sense on which kind of record. */
 const ASK: Partial<Record<string, AskKind[]>> = {
@@ -105,6 +113,9 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
 
       {entity.key === "answers" ? <AnswerPreview body={String(record.body ?? "")} /> : null}
 
+      {entity.key === "sponsorships" ? <SponsorshipMoney db={db} record={record} /> : null}
+      {entity.key === "grants" ? <GrantMoney db={db} record={record} today={laToday()} /> : null}
+
       <section aria-labelledby="edit" className="grid gap-4">
         <h2 id="edit" className="sr-only">
           Edit
@@ -118,7 +129,13 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         />
       </section>
 
+      {entity.key === "booths" ? <BoothCompliance boothId={id} returnTo={here} /> : null}
+
       {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
+
+      {entity.key !== "submissions" ? (
+        <Documents recordType={entity.key} recordId={id} returnTo={here} />
+      ) : null}
 
       <details className="grid gap-3">
         <summary className="cursor-pointer text-xl font-medium">

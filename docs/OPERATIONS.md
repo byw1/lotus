@@ -106,6 +106,13 @@ example `volunteer@example.org:viewer, chair@example.org:editor`.
 | editor | also add, edit, log, import, move stages, save views, undo, and use Ask Claude and a read-write connector |
 | admin | also delete, merge duplicates, start next year, and load the starting data |
 
+## Money: sponsor paperwork, budget and grant dates
+
+- **Sponsor benefits.** Each sponsorship page has a checklist of what the sponsor was promised. "Fill in this tier's benefits" copies the tier from `src/config/sponsorship.ts` (the same list `/sponsors` shows); add anything negotiated on top, and mark each item delivered with a proof link.
+- **Invoice, IRS letter, report.** The sponsorship page links to printable pages under `/admin/print/…`: an invoice, the written acknowledgment the IRS requires for gifts of $250 or more (name, cash amount, description of any non-cash gift, and either "no goods or services" or a description and good-faith value of what the sponsor received; see [irs.gov](https://www.irs.gov/charities-non-profits/charitable-organizations/charitable-contributions-written-acknowledgments) and Publication 1771), and a post-festival report. The letter refuses to render until the payment date and the good-faith value are on file. Confirm the remittance address and signer in `src/config/finance.ts` before the first invoice goes out.
+- **Budget and ledger.** One line per income or expense with budgeted and actual amounts. `/admin/money` adds them up by category; the dashboard shows the totals.
+- **Grant dates.** `/admin/money` and the dashboard list application deadlines in the next 30 days (reminders step up at 30, 14 and 3 days) and reports owed on awarded grants, overdue ones included. "Email this list to me" sends it to the signed-in person only, through Resend. Each grant page has an application-packet checklist; items take a link to the file for now.
+
 ## Where the starting data came from
 
 `npm run db:seed` loads [`src/lib/crm/seed-data.ts`](../src/lib/crm/seed-data.ts).
@@ -190,7 +197,7 @@ so the local time shifts by an hour with daylight saving.
 
 Every night at 10:00 UTC (2 a.m. in Los Angeles in winter) the whole database
 is written as one SQL file, `d1/YYYY-MM-DD.sql`, to an R2 bucket bound as
-`BACKUPS`. The first deploy creates the bucket (its name is shown under
+`BACKUPS`. R2 has to be enabled on the account once (dashboard → *R2*); after that the first deploy creates the bucket (its name is shown under
 *R2* in the dashboard). The last 35 daily files are kept, and the file from the
 1st of each month is kept for good. A year of this is a few megabytes, well
 inside R2's free 10 GB. *Back up now* on /admin/automations takes one on demand,
@@ -268,6 +275,47 @@ logs (*Workers & Pages → lotus-festival → Observability*, which is on in
    traffic grows.
 4. **Is the backup there?** /admin/automations lists the last two weeks of
    files. If yesterday's is missing, check Issues.
+
+## Vendor paperwork, files and the booth map
+
+**The checklist.** Every booth's page has a *Paperwork* section with what the
+City and County ask of vendors, per booth type (`src/lib/crm/entities-vendors.ts`):
+the LA County temporary food facility permit and the LAFD special permit for
+food booths, a California seller's permit for anyone selling, an insurance
+certificate and the booth fee for everyone. Each item has a status (missing,
+sent in, approved, needs redoing, not needed), an expiry date and a file. It
+replaced the old yes/no columns on booths; every "yes" was carried over as
+approved.
+
+**Missing documents** (`/admin/vendors/missing`) lists every approved or
+confirmed booth for the year with something outstanding, including paper that
+expires before the festival ends, and counts down to the paperwork deadline:
+30 days before the first day of the festival. Set that date on the page once
+the City confirms it. Until then there is no countdown, by design.
+
+**The vendor's own page.** A booth's page has a link the vendor can open
+without an account, `/vendor/<signed token>`. It shows that booth's checklist
+and lets them upload a PDF or photo for each item still needed; what they send
+shows up as *Sent in, needs review*. Copy the link, or open *Email it to the
+vendor*, pick an address on file, read the message and press Send. Nothing is
+emailed automatically. Links last 180 days; *Make a new link* kills every link
+sent before. They are signed with `VENDOR_LINK_SECRET` (or
+`ADMIN_SESSION_SECRET` when that is unset).
+
+**Files** can be attached to any record (the *Files* section at the bottom of
+each record page). They live in a private R2 bucket and are only downloadable
+from `/admin`. PDFs and JPEG, PNG, WebP or HEIC photos, up to 10 MB. Other
+parts of the back office reuse `src/lib/documents`.
+
+**Booth map** (`/admin/vendors/map`): every approved or confirmed booth that
+has a number, by area, sized from the booth's size field, with a key. *Open
+printable map* gives a standalone SVG to print. It is a schematic, not a
+drawing of the lake.
+
+**Setting up R2.** Enable R2 on the Cloudflare account (dashboard → R2, free
+tier: 10 GB), then once: `npx wrangler r2 bucket create lotus-festival-documents`.
+The binding is `DOCUMENTS` in `wrangler.jsonc`. Without it, uploads say storage
+is not configured and everything else still works.
 
 ## How it is built
 

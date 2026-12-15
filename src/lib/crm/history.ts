@@ -40,6 +40,7 @@ const CASCADE_UNLINK = [
   { table: "grants", column: "funder_id" },
   { table: "tasks", column: "organization_id" },
   { table: "submissions", column: "organization_id" },
+  { table: "budget_lines", column: "organization_id" },
 ] as const;
 
 function label(entity: EntityDef, row: Row | null): string | null {
@@ -92,12 +93,49 @@ export function diff(before: Row, after: Row): { before: Row; after: Row } | nul
 /** Everything an organization delete will take with it, read before the delete. */
 export async function cascadeSnapshot(db: Db, entity: EntityDef, id: number): Promise<Cascade> {
   const cascade: Cascade = { deleted: {}, unlinked: [] };
+  // A booth's paperwork checklist goes with it. Object key order puts it after
+  // the booths, so undo inserts the booths first.
+  const requirementsOf = async (boothIds: unknown[]) =>
+    boothIds.length
+      ? db.query(
+          `SELECT * FROM booth_requirements WHERE booth_id IN (${boothIds.map((_, index) => `$${index + 1}`).join(", ")})`,
+          boothIds,
+        )
+      : [];
+  if (entity.key === "booths") {
+    const requirements = await requirementsOf([id]);
+    if (requirements.length) cascade.deleted.booth_requirements = requirements;
+    return cascade;
+  }
+  // A sponsorship takes its benefits checklist with it. Undo re-inserts
+  // `deleted` in key order, so the benefits go in after their sponsorships.
+  if (entity.key === "sponsorships") {
+    cascade.deleted.sponsor_benefits = await db.query(
+      "SELECT * FROM sponsor_benefits WHERE sponsorship_id = $1",
+      [id],
+    );
+    return cascade;
+  }
+  if (entity.key === "grants") {
+    cascade.deleted.grant_packet_items = await db.query(
+      "SELECT * FROM grant_packet_items WHERE grant_id = $1",
+      [id],
+    );
+    return cascade;
+  }
   if (entity.key !== "organizations") return cascade;
   for (const table of CASCADE_DELETE) {
     cascade.deleted[table] = await db.query(`SELECT * FROM ${table} WHERE organization_id = $1`, [
       id,
     ]);
   }
+  const requirements = await requirementsOf((cascade.deleted.booths ?? []).map((row) => row.id));
+  if (requirements.length) cascade.deleted.booth_requirements = requirements;
+  cascade.deleted.sponsor_benefits = await db.query(
+    `SELECT b.* FROM sponsor_benefits b JOIN sponsorships s ON s.id = b.sponsorship_id
+     WHERE s.organization_id = $1`,
+    [id],
+  );
   for (const { table, column } of CASCADE_UNLINK) {
     const rows = await db.query<{ id: number }>(`SELECT id FROM ${table} WHERE ${column} = $1`, [
       id,
