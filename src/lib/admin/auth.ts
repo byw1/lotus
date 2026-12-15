@@ -26,6 +26,18 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 export const ADMIN_COOKIE = "lotus_admin";
 export const ADMIN_MAX_AGE_SECONDS = 60 * 60 * 12; // a working day
 
+/**
+ * Where to send someone after they sign in. Only paths on this site that are
+ * meant to be returned to: the back office, and the page where Claude asks
+ * for access to it. Anything else, including `//evil.example`, goes to /admin.
+ */
+export function safeNext(next: unknown): string {
+  if (typeof next !== "string") return "/admin";
+  if (!/^\/(admin(\/|$|\?)|oauth\/authorize(\?|$))/.test(next)) return "/admin";
+  if (next.includes("//") || next.includes("\\")) return "/admin";
+  return next;
+}
+
 const DEV_EMAIL = "admin@localhost";
 const DEV_PASSWORD = "lotus-admin";
 

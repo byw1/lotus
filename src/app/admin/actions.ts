@@ -11,6 +11,7 @@ import {
   checkCredentials,
   createAdminToken,
   isAdminConfigured,
+  safeNext,
 } from "@/lib/admin/auth";
 import { requireAdmin } from "@/lib/admin/session";
 import { entities, getEntity } from "@/lib/crm/entities";
@@ -79,7 +80,7 @@ export async function signIn(
     path: "/",
     maxAge: ADMIN_MAX_AGE_SECONDS,
   });
-  redirect("/admin");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signOut(): Promise<void> {

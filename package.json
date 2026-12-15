@@ -24,6 +24,8 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@opennextjs/cloudflare": "^1.21.0",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
