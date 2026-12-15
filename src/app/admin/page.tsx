@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { MoneyCard } from "@/components/admin/money/MoneyCard";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { site } from "@/config/site";
 import { requireAdmin } from "@/lib/admin/session";
@@ -77,6 +78,8 @@ export default async function AdminHome() {
           href="/admin/organizations"
         />
       </section>
+
+      <MoneyCard db={db} year={site.year} today={now} />
 
       <div className="grid gap-10 xl:grid-cols-2">
         <section aria-labelledby="pipeline" className="grid gap-3">

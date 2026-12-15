@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-white">
-      <header className="border-line flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-5 py-3">
+      <header className="border-line flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-5 py-3 print:hidden">
         <Link href="/admin" className="font-display text-xl">
           Lotus Festival <span className="text-fg-muted">operations</span>
         </Link>
@@ -54,7 +54,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         {admin ? (
           <nav
             aria-label="Operations"
-            className="border-line bg-bg-sunken/40 border-b md:w-56 md:border-r md:border-b-0"
+            className="border-line bg-bg-sunken/40 border-b md:w-56 md:border-r md:border-b-0 print:hidden"
           >
             <ul className="flex flex-wrap gap-1 p-3 text-sm md:flex-col">
               <li>
@@ -78,6 +78,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href="/admin/money"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Money and grant dates
+                </Link>
+              </li>
               <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>

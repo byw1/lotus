@@ -34,6 +34,13 @@ Made to be quick to use:
   for a BCC line. People marked *Do not contact* are left out.
 - Emails and websites in tables are links.
 
+## Money: sponsor paperwork, budget and grant dates
+
+- **Sponsor benefits.** Each sponsorship page has a checklist of what the sponsor was promised. "Fill in this tier's benefits" copies the tier from `src/config/sponsorship.ts` (the same list `/sponsors` shows); add anything negotiated on top, and mark each item delivered with a proof link.
+- **Invoice, IRS letter, report.** The sponsorship page links to printable pages under `/admin/print/…`: an invoice, the written acknowledgment the IRS requires for gifts of $250 or more (name, cash amount, description of any non-cash gift, and either "no goods or services" or a description and good-faith value of what the sponsor received; see [irs.gov](https://www.irs.gov/charities-non-profits/charitable-organizations/charitable-contributions-written-acknowledgments) and Publication 1771), and a post-festival report. The letter refuses to render until the payment date and the good-faith value are on file. Confirm the remittance address and signer in `src/config/finance.ts` before the first invoice goes out.
+- **Budget and ledger.** One line per income or expense with budgeted and actual amounts. `/admin/money` adds them up by category; the dashboard shows the totals.
+- **Grant dates.** `/admin/money` and the dashboard list application deadlines in the next 30 days (reminders step up at 30, 14 and 3 days) and reports owed on awarded grants, overdue ones included. "Email this list to me" sends it to the signed-in person only, through Resend. Each grant page has an application-packet checklist; items take a link to the file for now.
+
 ## Where the starting data came from
 
 `npm run db:seed` loads [`src/lib/crm/seed-data.ts`](../src/lib/crm/seed-data.ts).
