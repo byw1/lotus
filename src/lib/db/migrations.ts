@@ -174,6 +174,70 @@ CREATE UNIQUE INDEX answers_title_key ON answers (lower(title));
 `,
   },
   {
+    // Workstream C (money): ids 020-029.
+    id: "020_money",
+    sql: `
+ALTER TABLE sponsorships ADD COLUMN invoice_number text;
+ALTER TABLE sponsorships ADD COLUMN invoiced_on text;
+ALTER TABLE sponsorships ADD COLUMN invoice_due_on text;
+ALTER TABLE sponsorships ADD COLUMN paid_on text;
+ALTER TABLE sponsorships ADD COLUMN benefits_value_cents integer;
+ALTER TABLE sponsorships ADD COLUMN benefits_description text;
+ALTER TABLE sponsorships ADD COLUMN acknowledged_on text;
+ALTER TABLE sponsorships ADD COLUMN report_notes text;
+ALTER TABLE sponsorships ADD COLUMN report_sent_on text;
+
+ALTER TABLE grants ADD COLUMN report_due_on text;
+ALTER TABLE grants ADD COLUMN report_submitted_on text;
+ALTER TABLE grants ADD COLUMN report_requirements text;
+
+CREATE TABLE sponsor_benefits (
+  id              INTEGER PRIMARY KEY,
+  sponsorship_id  integer NOT NULL REFERENCES sponsorships(id) ON DELETE CASCADE,
+  item            text NOT NULL,
+  detail          text,
+  done            integer NOT NULL DEFAULT 0,
+  done_on         text,
+  proof           text,
+  sort            integer NOT NULL DEFAULT 0,
+  created_at      text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at      text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX sponsor_benefits_item_key ON sponsor_benefits (sponsorship_id, lower(item));
+
+CREATE TABLE grant_packet_items (
+  id           INTEGER PRIMARY KEY,
+  grant_id     integer NOT NULL REFERENCES grants(id) ON DELETE CASCADE,
+  item         text NOT NULL,
+  done         integer NOT NULL DEFAULT 0,
+  link         text,
+  document_id  integer,
+  sort         integer NOT NULL DEFAULT 0,
+  created_at   text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at   text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX grant_packet_items_item_key ON grant_packet_items (grant_id, lower(item));
+
+CREATE TABLE budget_lines (
+  id               INTEGER PRIMARY KEY,
+  festival_year    integer NOT NULL,
+  kind             text NOT NULL DEFAULT 'expense',
+  category         text NOT NULL DEFAULT 'other',
+  description      text NOT NULL,
+  budget_cents     integer,
+  actual_cents     integer,
+  organization_id  integer REFERENCES organizations(id) ON DELETE SET NULL,
+  status           text NOT NULL DEFAULT 'planned',
+  paid_on          text,
+  notes            text,
+  source           text,
+  created_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX budget_lines_year_idx ON budget_lines (festival_year);
+`,
+  },
+  {
     // Shared core (050-059): a change history with undo.
     id: "050_history",
     sql: `

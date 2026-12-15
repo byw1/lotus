@@ -6,6 +6,8 @@ import { ActivityForm } from "@/components/admin/ActivityForm";
 import { AskClaude } from "@/components/admin/AskClaude";
 import { ChangeList } from "@/components/admin/ChangeList";
 import { CopyButton } from "@/components/admin/CopyButton";
+import { GrantMoney } from "@/components/admin/money/GrantMoney";
+import { SponsorshipMoney } from "@/components/admin/money/SponsorshipMoney";
 import { RecordForm } from "@/components/admin/RecordForm";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { hasRole } from "@/lib/admin/auth";
@@ -27,6 +29,10 @@ import {
 } from "../../actions";
 
 export const metadata: Metadata = { title: "Record" };
+
+function laToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+}
 
 /** Which Claude drafts make sense on which kind of record. */
 const ASK: Partial<Record<string, AskKind[]>> = {
@@ -104,6 +110,9 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
       ) : null}
 
       {entity.key === "answers" ? <AnswerPreview body={String(record.body ?? "")} /> : null}
+
+      {entity.key === "sponsorships" ? <SponsorshipMoney db={db} record={record} /> : null}
+      {entity.key === "grants" ? <GrantMoney db={db} record={record} today={laToday()} /> : null}
 
       <section aria-labelledby="edit" className="grid gap-4">
         <h2 id="edit" className="sr-only">

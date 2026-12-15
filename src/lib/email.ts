@@ -232,3 +232,31 @@ export async function subscribeToNewsletter(
 
   return { ok: true, id: data?.id };
 }
+
+/**
+ * A plain-text note to one signed-in board member, such as the grant reminder
+ * digest. Only ever sent when that person presses a button for it.
+ */
+export async function sendAdminNote(
+  to: string,
+  subject: string,
+  text: string,
+): Promise<SendResult> {
+  const resend = client();
+  if (!resend) {
+    console.info(`[email] RESEND_API_KEY unset. Would have emailed ${to}: ${subject}\n${text}`);
+    return { ok: true, skipped: true };
+  }
+  const { data: sent, error } = await resend.emails.send({
+    from: fromAddress(),
+    to: [to],
+    subject,
+    text,
+    tags: [{ name: "kind", value: "admin-note" }],
+  });
+  if (error) {
+    console.error("[email] admin note failed", { name: error.name, message: error.message });
+    return { ok: false };
+  }
+  return { ok: true, id: sent?.id };
+}
