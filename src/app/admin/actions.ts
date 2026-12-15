@@ -27,6 +27,7 @@ import {
 import { mergeRecords } from "@/lib/crm/duplicates";
 import { undoBatch, undoChange } from "@/lib/crm/history";
 import { planImport, runImport, type ImportPlan } from "@/lib/crm/importer";
+import { planRollover, runRollover } from "@/lib/crm/rollover";
 import { runSeed } from "@/lib/crm/seed";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
@@ -363,4 +364,14 @@ export async function mergeDuplicate(
       ? `/admin/duplicates?done=${encodeURIComponent("Merged. You can undo it from Recent changes.")}`
       : "/admin/duplicates",
   );
+}
+
+/** Copy a year's sponsors into next year's pipeline as renewal prospects. */
+export async function rolloverYear(from: number): Promise<void> {
+  const author = await allowed("admin");
+  if (typeof author !== "string") redirect(`/admin?done=${encodeURIComponent(author.denied)}`);
+  const db = await dbOrThrow();
+  const { batch } = await runRollover(db, await planRollover(db, from), author);
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/rollover?from=${from}&batch=${encodeURIComponent(batch)}`);
 }

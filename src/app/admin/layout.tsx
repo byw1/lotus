@@ -134,6 +134,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   Possible duplicates
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/admin/rollover"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Start next year
+                </Link>
+              </li>
               <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>

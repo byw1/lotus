@@ -185,3 +185,41 @@ describe("duplicates", () => {
     assert.equal(Number((await getRecord(db, entities.booths, booth))?.organization_id), drop);
   });
 });
+
+describe("year rollover", () => {
+  let db: Db;
+  before(async () => {
+    db = (await getDb())!;
+    await runSeed(db);
+  });
+  after(() => resetDb());
+
+  it("turns a year's sponsors into next year's prospects once, and undoes as one", async () => {
+    const { planRollover, runRollover } = await import("../src/lib/crm/rollover");
+    const { undoBatch } = await import("../src/lib/crm/history");
+    const org = await createRecord(db, entities.organizations, {
+      name: "Rollover Co",
+      kind: "company",
+    });
+    await createRecord(db, entities.sponsorships, {
+      organization_id: org,
+      festival_year: 2040,
+      level: "green",
+      stage: "paid",
+      amount_cents: 500000,
+    });
+    const plan = await planRollover(db, 2040);
+    assert.equal(plan.rows.length, 1);
+    const { added, batch } = await runRollover(db, plan, "a@example.org");
+    assert.equal(added, 1);
+    const [renewal] = await db.query("SELECT * FROM sponsorships WHERE festival_year = 2041");
+    assert.equal(renewal.stage, "prospect");
+    assert.match(String(renewal.notes), /\$5,000 in 2040/);
+    assert.equal((await planRollover(db, 2040)).rows.length, 0, "not twice");
+    await undoBatch(db, batch);
+    assert.equal(
+      (await db.query("SELECT * FROM sponsorships WHERE festival_year = 2041")).length,
+      0,
+    );
+  });
+});
