@@ -18,6 +18,8 @@ export const ORGANIZATION_LINKS = [
   { table: "tasks", column: "organization_id" },
   { table: "activities", column: "organization_id" },
   { table: "submissions", column: "organization_id" },
+  { table: "performers", column: "organization_id" },
+  { table: "dragon_teams", column: "organization_id" },
   { table: "budget_lines", column: "organization_id" },
 ] as const;
 

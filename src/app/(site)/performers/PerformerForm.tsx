@@ -315,6 +315,46 @@ export function PerformerForm() {
               />
             )}
           </Field>
+
+          <div className="grid gap-6 sm:grid-cols-2">
+            <Field
+              label="Microphones you need"
+              name="microphones"
+              hint="Handheld or stand microphones from the festival's sound crew."
+              error={state.errors?.microphones}
+            >
+              {(props) => (
+                <Select
+                  {...props}
+                  name="microphones"
+                  defaultValue={state.values?.microphones ?? ""}
+                  invalid={Boolean(state.errors?.microphones)}
+                >
+                  <option value="">Not sure yet</option>
+                  {["0", "1", "2", "3", "4", "5", "6"].map((count) => (
+                    <option key={count} value={count}>
+                      {count === "0" ? "None" : count === "6" ? "6 or more" : count}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field
+              label="How to say your group's name"
+              name="pronunciation"
+              hint="So the emcee gets it right, e.g. “HAH-lau HOO-lah”."
+              error={state.errors?.pronunciation}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  name="pronunciation"
+                  defaultValue={state.values?.pronunciation}
+                  invalid={Boolean(state.errors?.pronunciation)}
+                />
+              )}
+            </Field>
+          </div>
         </>
       )}
     </FormShell>

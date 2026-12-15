@@ -1,4 +1,7 @@
+import { site } from "@/config/site";
 import { getDb, NOW, type Db } from "@/lib/db";
+
+import { recordPeopleSubmission } from "./people";
 
 /**
  * Website applications, kept in the operations database.
@@ -52,7 +55,11 @@ export async function recordSubmission(
   try {
     const db = await getDb();
     if (!db) return false;
-    await insertSubmission(db, form, data);
+    const id = await insertSubmission(db, form, data);
+    // Performer, dragon boat and volunteer forms also open a working record.
+    await recordPeopleSubmission(db, form, submissionPayload(data), id, site.year).catch((error) =>
+      console.error("[crm] could not open a record for a website submission", error),
+    );
     return true;
   } catch (error) {
     console.error("[crm] could not store a website submission", error);

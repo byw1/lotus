@@ -314,6 +314,170 @@ CREATE INDEX budget_lines_year_idx ON budget_lines (festival_year);
 `,
   },
   {
+    id: "030_people_and_festival_day",
+    sql: `
+CREATE TABLE performers (
+  id               INTEGER PRIMARY KEY,
+  name             text NOT NULL,
+  festival_year    integer NOT NULL,
+  organization_id  integer REFERENCES organizations(id) ON DELETE SET NULL,
+  status           text NOT NULL DEFAULT 'applied',
+  performance_type text NOT NULL DEFAULT 'other',
+  cultural_heritage text,
+  description      text,
+  contact_name     text,
+  email            text,
+  phone            text,
+  group_size       integer,
+  set_minutes      integer NOT NULL DEFAULT 15,
+  available_days   text,
+  equipment        text,
+  microphones      integer,
+  pronunciation    text,
+  intro_text       text,
+  video_url        text,
+  website          text,
+  indemnity_signed integer NOT NULL DEFAULT 0,
+  submission_id    integer REFERENCES submissions(id) ON DELETE SET NULL,
+  notes            text,
+  source           text,
+  created_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX performers_year_idx ON performers (festival_year, status);
+
+CREATE TABLE performance_slots (
+  id            INTEGER PRIMARY KEY,
+  performer_id  integer NOT NULL REFERENCES performers(id) ON DELETE CASCADE,
+  festival_year integer NOT NULL,
+  day           text NOT NULL,
+  stage         text NOT NULL,
+  starts_at     text NOT NULL,
+  minutes       integer NOT NULL,
+  notes         text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX performance_slots_year_idx ON performance_slots (festival_year, day, stage, starts_at);
+
+CREATE TABLE dragon_teams (
+  id              INTEGER PRIMARY KEY,
+  name            text NOT NULL,
+  festival_year   integer NOT NULL,
+  organization_id integer REFERENCES organizations(id) ON DELETE SET NULL,
+  category        text NOT NULL DEFAULT 'community',
+  status          text NOT NULL DEFAULT 'applied',
+  preferred_day   text NOT NULL DEFAULT 'either',
+  captain_name    text,
+  captain_email   text,
+  captain_phone   text,
+  fee_paid        integer NOT NULL DEFAULT 0,
+  submission_id   integer REFERENCES submissions(id) ON DELETE SET NULL,
+  notes           text,
+  source          text,
+  created_at      text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at      text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX dragon_teams_name_key ON dragon_teams (festival_year, lower(name));
+
+CREATE TABLE dragon_crew (
+  id            INTEGER PRIMARY KEY,
+  team_id       integer NOT NULL REFERENCES dragon_teams(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  role          text NOT NULL DEFAULT 'paddler',
+  waiver_signed integer NOT NULL DEFAULT 0,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX dragon_crew_team_idx ON dragon_crew (team_id);
+
+CREATE TABLE dragon_heats (
+  id            INTEGER PRIMARY KEY,
+  festival_year integer NOT NULL,
+  day           text NOT NULL,
+  round         text NOT NULL DEFAULT 'heat',
+  heat_number   integer NOT NULL,
+  starts_at     text,
+  red_team_id   integer REFERENCES dragon_teams(id) ON DELETE SET NULL,
+  black_team_id integer REFERENCES dragon_teams(id) ON DELETE SET NULL,
+  red_ms        integer,
+  black_ms      integer,
+  notes         text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX dragon_heats_year_idx ON dragon_heats (festival_year, day, heat_number);
+
+CREATE TABLE volunteer_shifts (
+  id            INTEGER PRIMARY KEY,
+  festival_year integer NOT NULL,
+  day           text NOT NULL,
+  starts_at     text NOT NULL,
+  ends_at       text NOT NULL,
+  role          text NOT NULL,
+  location      text,
+  spots         integer NOT NULL DEFAULT 5,
+  lead          text,
+  public        integer NOT NULL DEFAULT 1,
+  notes         text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX volunteer_shifts_year_idx ON volunteer_shifts (festival_year, day, starts_at);
+
+CREATE TABLE volunteers (
+  id            INTEGER PRIMARY KEY,
+  name          text NOT NULL,
+  festival_year integer NOT NULL,
+  email         text,
+  phone         text,
+  organization  text,
+  under_18      integer NOT NULL DEFAULT 0,
+  guardian_form integer NOT NULL DEFAULT 0,
+  preferences   text,
+  submission_id integer REFERENCES submissions(id) ON DELETE SET NULL,
+  notes         text,
+  source        text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX volunteers_email_key ON volunteers (festival_year, lower(email));
+
+CREATE TABLE volunteer_signups (
+  id               INTEGER PRIMARY KEY,
+  shift_id         integer NOT NULL REFERENCES volunteer_shifts(id) ON DELETE CASCADE,
+  volunteer_id     integer NOT NULL REFERENCES volunteers(id) ON DELETE CASCADE,
+  status           text NOT NULL DEFAULT 'signed-up',
+  checked_in_at    text,
+  reminded_at      text,
+  created_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at       text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX volunteer_signups_key ON volunteer_signups (shift_id, volunteer_id);
+
+CREATE TABLE booth_checkins (
+  booth_id      integer PRIMARY KEY REFERENCES booths(id) ON DELETE CASCADE,
+  checked_in_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  checked_in_by text
+);
+
+CREATE TABLE incidents (
+  id            INTEGER PRIMARY KEY,
+  festival_year integer NOT NULL,
+  kind          text NOT NULL DEFAULT 'incident',
+  status        text NOT NULL DEFAULT 'open',
+  occurred_at   text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  location      text,
+  summary       text NOT NULL,
+  reported_by   text,
+  resolution    text,
+  created_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at    text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX incidents_year_idx ON incidents (festival_year, status);
+`,
+  },
+  {
     // Shared core (050-059): a change history with undo.
     id: "050_history",
     sql: `
