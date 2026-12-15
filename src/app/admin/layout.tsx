@@ -89,6 +89,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href="/admin/automations"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Automations
+                </Link>
+              </li>
             </ul>
           </nav>
         ) : null}

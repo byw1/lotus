@@ -103,13 +103,97 @@ for the backend:
 session stops working on their next click. **To sign everyone out**, rotate
 `ADMIN_SESSION_SECRET`.
 
-**Backups.** D1 keeps point-in-time history (Time Travel: 7 days on the free
-plan, 30 on Workers Paid), so a bad
-edit or a deleted record can be rolled back with
-`npx wrangler d1 time-travel restore lotus-festival --timestamp=<unix time>`.
-Restoring overwrites the database in place. For a
-copy you hold yourself, use the CSV export on each list, or
-`npx wrangler d1 export lotus-festival --remote --output=lotus.sql`.
+## Automations
+
+Three things run without anyone pressing a button. All three are set up and
+checked from **/admin/automations**, and the code is in
+[`src/lib/ops/`](../src/lib/ops/). The schedules are Cron Triggers in
+`wrangler.jsonc`; Cloudflare calls the Worker's `scheduled` handler
+([`worker.ts`](../worker.ts) → `src/lib/ops/scheduled.ts`). Cron times are UTC,
+so the local time shifts by an hour with daylight saving.
+
+### Nightly backup to R2
+
+Every night at 10:00 UTC (2 a.m. in Los Angeles in winter) the whole database
+is written as one SQL file, `d1/YYYY-MM-DD.sql`, to an R2 bucket bound as
+`BACKUPS`. The first deploy creates the bucket (its name is shown under
+*R2* in the dashboard). The last 35 daily files are kept, and the file from the
+1st of each month is kept for good. A year of this is a few megabytes, well
+inside R2's free 10 GB. *Back up now* on /admin/automations takes one on demand,
+and each file can be downloaded there.
+
+There are two ways back, for two kinds of trouble:
+
+- **A bad edit or a deleted record:** D1's own Time Travel (7 days on the free
+  plan, 30 on Workers Paid) rolls the database back in place:
+  `npx wrangler d1 time-travel restore lotus-festival --timestamp=<unix time>`.
+- **The database is gone or Time Travel does not reach back far enough:**
+  restore a file into a new, empty database:
+
+  ```bash
+  npx wrangler d1 create lotus-festival-restored
+  npx wrangler d1 execute lotus-festival-restored --remote --file=lotus-festival-2026-12-15.sql
+  ```
+
+  then point the `DB` binding in `wrangler.jsonc` at it (`database_name`) and
+  deploy. The file holds the tables, the rows and `schema_migrations`, so the
+  app does not try to create the tables again.
+
+The CSV export on each list is still the easiest copy to open in a
+spreadsheet.
+
+### Private calendar feed
+
+Grant deadlines and opening dates, open tasks with a due date and sponsor
+follow-ups, as a calendar the board subscribes to in Google Calendar
+(*Other calendars → From URL*), Apple Calendar (*File → New Calendar
+Subscription*) or Outlook (*Add calendar → Subscribe from web*). Everything from
+90 days ago onwards is in it, as all-day events linking back to the record.
+Calendar apps refresh it on their own schedule; Google can take up to a day.
+
+To turn it on, set the secret `CALENDAR_FEED_TOKEN` to a long random string
+(`openssl rand -hex 24`). The address is then
+`https://<site>/feeds/calendar/<token>` and /admin/automations shows it.
+Calendar apps cannot sign in, so **the link is the password**: share it only
+with the board. Changing the token cuts off every copy of the old link. With
+the token unset, or shorter than 24 characters, the address does not exist.
+
+### Monday board digest
+
+Every Monday at 15:00 UTC (7 a.m. in Los Angeles in winter) one email goes to
+the board: grant deadlines in the next three weeks, overdue tasks, tasks due
+this week, sponsor follow-ups due, and how many website applications are
+waiting. It is sent through the same Resend account as the website forms.
+
+- `DIGEST_TO` (secret) = the board's addresses, comma-separated. **The board
+  decides this list**; the code never takes addresses from the database.
+  Unset means no digest.
+- `RESEND_API_KEY` and `EMAIL_FROM` are the ones the forms already use.
+- `SITE_URL` (optional) = the address links in the email point at. Defaults to
+  the public site.
+
+/admin/automations shows a preview of this week's digest and, once both secrets
+are set, a *Send this week's digest now* button.
+
+### Alerts: knowing when something breaks
+
+A failed backup or digest throws, so the run is marked failed in the Worker's
+logs (*Workers & Pages → lotus-festival → Observability*, which is on in
+`wrangler.jsonc`). To be told about it rather than find it later:
+
+1. **Workers Issues.** In *Observability → Issues*, turn Issues on. It groups
+   uncaught exceptions and failed invocations, cron runs included. Add an
+   *automation* with an occurrence threshold of 1 to email the board's
+   technical contact on the first failure.
+2. **Cron history.** *Settings → Trigger Events* on the Worker lists the two
+   crons and their recent runs, with status. Worth a look after the first
+   Monday.
+3. **Usage.** On the free plan the Worker stops at its daily limits rather
+   than billing. Under *Notifications → Add*, a *Workers weekly summary* (or,
+   on Workers Paid, a budget alert under *Billing*) gives early warning if
+   traffic grows.
+4. **Is the backup there?** /admin/automations lists the last two weeks of
+   files. If yesterday's is missing, check Issues.
 
 ## How it is built
 

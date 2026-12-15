@@ -6,12 +6,13 @@
  * Secrets are never in this file. Set them with `npx wrangler secret put NAME`
  * or in the dashboard (Workers & Pages → lotus-festival → Settings →
  * Variables and Secrets): PREVIEW_PASSWORD, PREVIEW_SESSION_SECRET,
- * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET.
+ * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET,
+ * and for the back-office automations CALENDAR_FEED_TOKEN and DIGEST_TO.
  */
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "lotus-festival",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -33,6 +34,28 @@
       "database_name": "lotus-festival",
     },
   ],
+
+  /*
+   * Nightly backups of the database (src/lib/ops/backup.ts), in a bucket of
+   * their own so nothing else can overwrite them. With no bucket_name, the
+   * first `wrangler deploy` creates the bucket and links it; the dashboard
+   * shows its name. See docs/OPERATIONS.md, "Automations".
+   */
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+    },
+  ],
+
+  /*
+   * Cron Triggers, in UTC. Each expression must match a constant in
+   * src/lib/ops/scheduled.ts, which decides what runs.
+   *   0 10 * * *   nightly backup to BACKUPS (2 a.m. Los Angeles, winter)
+   *   0 15 * * 1   weekly board digest email (Mondays 7 a.m., winter)
+   */
+  "triggers": {
+    "crons": ["0 10 * * *", "0 15 * * 1"],
+  },
 
   "vars": {
     /*
