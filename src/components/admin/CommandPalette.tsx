@@ -41,10 +41,7 @@ export function CommandPalette({
   }, []);
 
   useEffect(() => {
-    if (q.trim().length < 2) {
-      setRecords([]);
-      return;
-    }
+    if (q.trim().length < 2) return;
     const timer = setTimeout(() => start(async () => setRecords(await find(q))), 200);
     return () => clearTimeout(timer);
   }, [q, find]);
@@ -54,7 +51,7 @@ export function CommandPalette({
     const matching = needle
       ? commands.filter((command) => command.label.toLowerCase().includes(needle))
       : commands;
-    return [...matching.slice(0, needle ? 8 : 12), ...records];
+    return [...matching.slice(0, needle ? 8 : 12), ...(needle.length >= 2 ? records : [])];
   }, [q, commands, records]);
 
   const go = (hit: QuickHit | undefined) => {
