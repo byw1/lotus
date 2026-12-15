@@ -9,6 +9,13 @@ import { peopleEntities, type PeopleEntityKey } from "./entities-people";
  * identifiers that ever reach SQL; nothing from a request does.
  */
 
+import {
+  grantMoneyFields,
+  moneyEntities,
+  sponsorshipMoneyFields,
+  type MoneyEntityKey,
+} from "./entities-money";
+
 export type Option = { value: string; label: string };
 
 export type FieldType =
@@ -51,7 +58,8 @@ export type EntityKey =
   | "activities"
   | "submissions"
   | "answers"
-  | PeopleEntityKey;
+  | PeopleEntityKey
+  | MoneyEntityKey;
 
 export type EntityDef = {
   key: EntityKey;
@@ -330,6 +338,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       },
       notes,
       source,
+      ...sponsorshipMoneyFields,
     ],
   },
   booths: {
@@ -431,6 +440,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       { name: "next_step", label: "Next step", type: "text" },
       notes,
       source,
+      ...grantMoneyFields,
     ],
   },
   tasks: {
@@ -564,6 +574,7 @@ export const entities: Record<EntityKey, EntityDef> = {
     ],
   },
   ...peopleEntities,
+  ...moneyEntities,
 };
 
 export const entityOrder: readonly EntityKey[] = [
@@ -576,6 +587,7 @@ export const entityOrder: readonly EntityKey[] = [
   "activities",
   "answers",
   "submissions",
+  "budget",
 ];
 
 export function getEntity(key: string): EntityDef | null {
