@@ -1,3 +1,5 @@
+import { peopleEntities, type PeopleEntityKey } from "./entities-people";
+
 /**
  * Every record the operations backend keeps, described as data.
  *
@@ -48,7 +50,8 @@ export type EntityKey =
   | "tasks"
   | "activities"
   | "submissions"
-  | "answers";
+  | "answers"
+  | PeopleEntityKey;
 
 export type EntityDef = {
   key: EntityKey;
@@ -560,6 +563,7 @@ export const entities: Record<EntityKey, EntityDef> = {
       source,
     ],
   },
+  ...peopleEntities,
 };
 
 export const entityOrder: readonly EntityKey[] = [
