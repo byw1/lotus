@@ -187,10 +187,12 @@ CREATE TABLE changes (
   after       text,
   author      text,
   undone_at   text,
+  batch       text,
   created_at  text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX changes_record_idx ON changes (table_name, record_id);
 CREATE INDEX changes_created_idx ON changes (created_at);
+CREATE INDEX changes_batch_idx ON changes (batch);
 `,
   },
 ];

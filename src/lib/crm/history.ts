@@ -24,6 +24,7 @@ export type Change = {
   after: string | null;
   author: string | null;
   undone_at: string | null;
+  batch: string | null;
   created_at: string;
 };
 
@@ -219,4 +220,37 @@ export async function undoChange(db: Db, changeId: number): Promise<UndoResult> 
     : change.action === "update"
       ? { ok: true, message: `Put the ${what} back the way it was.`, href }
       : { ok: true, message: `Restored the deleted ${what}.`, href };
+}
+
+/** Undo a whole CSV import: remove every record it added that nobody has changed since. */
+export async function undoBatch(db: Db, batch: string): Promise<UndoResult> {
+  const changes = await db.query<Change>(
+    "SELECT * FROM changes WHERE batch = $1 AND undone_at IS NULL ORDER BY id",
+    [batch],
+  );
+  const entity = changes[0] ? entityForTable(changes[0].table_name) : null;
+  if (!entity) return { ok: false, message: "That import was already undone." };
+  const touched = await db.query<{ record_id: number }>(
+    `SELECT DISTINCT record_id FROM changes WHERE table_name = $1 AND batch IS NOT $2
+       AND record_id IN (SELECT record_id FROM changes WHERE batch = $2)`,
+    [entity.table, batch],
+  );
+  const keep = new Set(touched.map((row) => row.record_id));
+  const removable = changes.filter((change) => !keep.has(change.record_id));
+  const statements = removable.flatMap((change) => [
+    { text: `DELETE FROM ${entity.table} WHERE id = $1`, params: [change.record_id] },
+    {
+      text: "UPDATE changes SET undone_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = $1",
+      params: [change.id],
+    },
+  ]);
+  for (let start = 0; start < statements.length; start += 200) {
+    await db.batch(statements.slice(start, start + 200));
+  }
+  const kept = changes.length - removable.length;
+  return {
+    ok: true,
+    message: `Removed ${removable.length} imported ${entity.plural.toLowerCase()}${kept ? `; kept ${kept} that were edited since` : ""}.`,
+    href: `/admin/${entity.key}`,
+  };
 }

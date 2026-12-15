@@ -90,3 +90,48 @@ describe("change history and undo", () => {
     assert.equal(await getRecord(db, entities.tasks, id), null);
   });
 });
+
+describe("CSV import", () => {
+  let db: Db;
+  before(async () => {
+    db = (await getDb())!;
+    await runSeed(db);
+  });
+  after(() => resetDb());
+
+  it("parses quotes, maps headings, flags duplicates and bad rows, and undoes as one", async () => {
+    const { parseCsv, planImport, runImport } = await import("../src/lib/crm/importer");
+    const { undoBatch } = await import("../src/lib/crm/history");
+    assert.deepEqual(parseCsv('a,"b, c","say ""hi"""\r\n1,2,3\n'), [
+      ["a", "b, c", 'say "hi"'],
+      ["1", "2", "3"],
+    ]);
+
+    const csv = [
+      "Name,Kind,Website,Ignored column",
+      "Import One,Company,example.org,x",
+      "Import Two,not-a-kind,,",
+      "KTLA,Media,,",
+      "Import One,company,,",
+    ].join("\n");
+    const plan = await planImport(db, entities.organizations, csv);
+    assert.equal(plan.columns[3].field, null);
+    assert.equal(plan.ready, 1);
+    assert.ok(plan.rows[1].errors?.length, "bad kind is an error");
+    assert.ok(plan.rows[2].duplicate, "KTLA already exists");
+    assert.ok(plan.rows[3].duplicate, "repeated in the file");
+
+    const { added, batch } = await runImport(db, entities.organizations, plan, "a@example.org");
+    assert.equal(added, 1);
+    const [row] = await db.query("SELECT id FROM organizations WHERE name = 'Import One'");
+    assert.ok(row);
+    const [change] = await listChanges(db, { table: "organizations", recordId: Number(row.id) });
+    assert.equal(change.author, "a@example.org");
+
+    assert.equal((await undoBatch(db, batch)).ok, true);
+    assert.equal(
+      (await db.query("SELECT id FROM organizations WHERE name = 'Import One'")).length,
+      0,
+    );
+  });
+});

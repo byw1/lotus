@@ -23,7 +23,8 @@ import {
   setBoardValue,
   updateRecord,
 } from "@/lib/crm/repo";
-import { undoChange } from "@/lib/crm/history";
+import { undoBatch, undoChange } from "@/lib/crm/history";
+import { planImport, runImport, type ImportPlan } from "@/lib/crm/importer";
 import { runSeed } from "@/lib/crm/seed";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
@@ -259,6 +260,62 @@ export async function quickFind(q: string): Promise<QuickHit[]> {
 export async function undoLastChange(changeId: number): Promise<void> {
   await requireAdmin();
   const result = await undoChange(await dbOrThrow(), changeId);
+  revalidatePath("/admin", "layout");
+  redirect(
+    result.ok
+      ? `${result.href}?done=${encodeURIComponent(result.message)}`
+      : `/admin/history?error=${encodeURIComponent(result.message)}`,
+  );
+}
+
+export type ImportState = {
+  status: "idle" | "checked" | "imported" | "error";
+  message?: string;
+  csv?: string;
+  plan?: ImportPlan;
+  batch?: string;
+};
+
+/** CSV import, in two steps: "check" shows what would happen, "import" does it. */
+export async function importCsv(
+  entityKey: string,
+  _previous: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  const author = await requireAdmin();
+  const entity = getEntity(entityKey);
+  if (!entity || entity.noCreate) return { status: "error", message: "These can't be imported." };
+  const csv = String(formData.get("csv") ?? "");
+  if (!csv.trim()) return { status: "error", message: "Paste a CSV or choose a file first." };
+  if (csv.length > 2_000_000)
+    return { status: "error", message: "That file is too big (2 MB max)." };
+
+  const db = await dbOrThrow();
+  const plan = await planImport(db, entity, csv);
+  if (!plan.columns.some((column) => column.field)) {
+    return {
+      status: "error",
+      csv,
+      message: `None of the column headings match. Use headings like: ${entity.fields
+        .filter((field) => !field.readOnly)
+        .map((field) => field.label)
+        .join(", ")}.`,
+    };
+  }
+  if (formData.get("mode") !== "import") return { status: "checked", csv, plan };
+
+  const { added, batch } = await runImport(db, entity, plan, author);
+  revalidatePath("/admin", "layout");
+  return {
+    status: "imported",
+    batch,
+    message: `Added ${added} ${entity.plural.toLowerCase()}.`,
+  };
+}
+
+export async function undoImport(batch: string): Promise<void> {
+  await requireAdmin();
+  const result = await undoBatch(await dbOrThrow(), batch);
   revalidatePath("/admin", "layout");
   redirect(
     result.ok

@@ -48,6 +48,11 @@ export default async function EntityList({ params, searchParams }: PageProps<"/a
             Add {entity.singular.toLowerCase()}
           </ButtonLink>
         )}
+        {entity.noCreate ? null : (
+          <ButtonLink href={`/admin/${entity.key}/import`} quiet>
+            Import CSV
+          </ButtonLink>
+        )}
         <ButtonLink
           href={`/admin/${entity.key}/export${exportQuery.size ? `?${exportQuery}` : ""}`}
           quiet
