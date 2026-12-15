@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 
 import { ActivityForm } from "@/components/admin/ActivityForm";
 import { CopyButton } from "@/components/admin/CopyButton";
+import { Documents } from "@/components/admin/Documents";
 import { RecordForm } from "@/components/admin/RecordForm";
+import { BoothCompliance } from "@/components/admin/vendors/BoothCompliance";
 import { ButtonLink, NotConfigured, PageTitle, RecordTable } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/admin/session";
 import { entities, getEntity, type EntityDef } from "@/lib/crm/entities";
@@ -86,7 +88,13 @@ export default async function RecordPage({ params }: PageProps<"/admin/[entity]/
         />
       </section>
 
+      {entity.key === "booths" ? <BoothCompliance boothId={id} returnTo={here} /> : null}
+
       {entity.key === "organizations" ? <Related orgId={id} here={here} /> : null}
+
+      {entity.key !== "submissions" ? (
+        <Documents recordType={entity.key} recordId={id} returnTo={here} />
+      ) : null}
 
       <details className="border-line max-w-md rounded-xl border p-4 text-sm">
         <summary className="cursor-pointer font-medium">

@@ -6,7 +6,9 @@
  * Secrets are never in this file. Set them with `npx wrangler secret put NAME`
  * or in the dashboard (Workers & Pages → lotus-festival → Settings →
  * Variables and Secrets): PREVIEW_PASSWORD, PREVIEW_SESSION_SECRET,
- * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET.
+ * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET,
+ * and optionally VENDOR_LINK_SECRET (signs vendors' paperwork links; falls back
+ * to ADMIN_SESSION_SECRET).
  */
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -31,6 +33,20 @@
     {
       "binding": "DB",
       "database_name": "lotus-festival",
+    },
+  ],
+
+  /*
+   * Files attached to records: vendor permits, insurance certificates,
+   * receipts (src/lib/documents). Private: nothing in it is public, and files
+   * are only served through /admin or a vendor's own signed link. Create it
+   * once with `npx wrangler r2 bucket create lotus-festival-documents` (R2 has
+   * to be enabled on the account first, in the dashboard under R2).
+   */
+  "r2_buckets": [
+    {
+      "binding": "DOCUMENTS",
+      "bucket_name": "lotus-festival-documents",
     },
   ],
 
