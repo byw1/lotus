@@ -375,3 +375,28 @@ export async function rolloverYear(from: number): Promise<void> {
   revalidatePath("/admin", "layout");
   redirect(`/admin/rollover?from=${from}&batch=${encodeURIComponent(batch)}`);
 }
+
+/** Save the current list filters to the sidebar, for everyone. */
+export async function saveView(href: string, formData: FormData): Promise<void> {
+  const author = await allowed("editor");
+  if (typeof author !== "string") redirect(`/admin?done=${encodeURIComponent(author.denied)}`);
+  const name = String(formData.get("name") ?? "")
+    .trim()
+    .slice(0, 60);
+  if (!name || !/^\/admin\/[a-z-]+\?/.test(href)) return;
+  await (
+    await dbOrThrow()
+  ).query("INSERT INTO saved_views (name, href, author) VALUES ($1, $2, $3)", [
+    name,
+    href.slice(0, 500),
+    author,
+  ]);
+  revalidatePath("/admin", "layout");
+}
+
+export async function deleteView(id: number): Promise<void> {
+  const author = await allowed("editor");
+  if (typeof author !== "string") return;
+  await (await dbOrThrow()).query("DELETE FROM saved_views WHERE id = $1", [id]);
+  revalidatePath("/admin", "layout");
+}
