@@ -9,6 +9,8 @@ import { dashboard } from "@/lib/crm/repo";
 import { formatMoney } from "@/lib/crm/values";
 import { getDb } from "@/lib/db";
 
+import { loadStartingData } from "./actions";
+
 export const metadata: Metadata = { title: "Dashboard" };
 
 function today(): string {
@@ -35,6 +37,25 @@ export default async function AdminHome() {
           Add task
         </ButtonLink>
       </PageTitle>
+
+      {!data.counts.organizations && (
+        <section className="grid gap-3 rounded-lg border border-dashed border-current/30 p-5">
+          <h2 className="font-semibold">The database is empty</h2>
+          <p className="text-fg-muted max-w-prose text-sm">
+            Load the starting data: past sponsors and vendors, the board, grant leads and a task
+            list, all from public sources, each record citing where it came from. No contact details
+            are made up. Running it again never overwrites your edits.
+          </p>
+          <form action={loadStartingData}>
+            <button
+              type="submit"
+              className="bg-lake-solid hover:bg-lake-deep rounded-full px-5 py-2 text-sm font-medium text-white"
+            >
+              Load the starting data
+            </button>
+          </form>
+        </section>
+      )}
 
       <section aria-labelledby="money" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <h2 id="money" className="sr-only">

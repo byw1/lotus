@@ -33,6 +33,78 @@ Made to be quick to use:
 - **Email everyone shown**: filter the contacts list, then copy the addresses
   for a BCC line. People marked *Do not contact* are left out.
 - Emails and websites in tables are links.
+- **Jump anywhere with ⌘K** (Ctrl-K on Windows): type a name, a page, or
+  "new sponsorship" and press Enter.
+- **Undo.** Every add, edit, stage move and delete is in *Recent changes* and
+  on each record's *History*, with who made it. Undo puts it back; a deleted
+  organization comes back with its sponsorships, booths and log.
+- **Import CSV** on any list: paste or choose a file exported from Google
+  Sheets or Excel. Every row is checked and shown before anything is added,
+  rows that already exist are skipped, and the whole import can be undone.
+- **Possible duplicates** finds organizations with nearly the same name,
+  website or email, and contacts with the same email. *Keep this one* merges
+  the other into it (undoable).
+- **Saved views**: filter any list, name it, and it stays in the sidebar for
+  everyone (for example "Food vendors" or "Unpaid booths").
+- **Start next year** turns one year's sponsors into renewal prospects for the
+  next, at the same level and with the same board lead, in one click.
+- **Works on a phone**: the menu folds behind one button.
+
+## Ask Claude
+
+Organization, sponsorship, booth, contact, grant and task pages have an *Ask
+Claude* panel once an Anthropic API key is set. It can:
+
+- **Brief me**: where things stand, what happened last, what is overdue, and a
+  suggested next step.
+- **Draft a follow-up email** from the latest activity and stage.
+- **Turn an email into a log entry**: paste an email, get a one-paragraph
+  activity entry, edit it, and save it to the log.
+- **Draft a grant answer** (on grants and the answer bank): paste the
+  application question and Claude answers from the answer bank only.
+
+Everything is a draft on the screen until a person copies, edits or saves it;
+nothing is sent. Claude is told to use only facts in the records and to leave
+[brackets] for anything it does not have, never inventing names, emails,
+amounts or dates. It uses Claude Opus 5.5 (`claude-opus-5-5`), with the API's
+built-in fallback model if a request is declined.
+
+To turn it on, create a key at console.anthropic.com (*Settings → API keys*),
+then `npx wrangler secret put ANTHROPIC_API_KEY`. Usage is billed to that
+Anthropic account; each draft is one request, and drafts are limited to 20 a
+minute per person.
+
+## Using the back office from Claude
+
+The site is also a **Claude connector** at `https://<your site>/mcp`, so
+Claude (claude.ai, the desktop and phone apps, Claude Code, and Claude Duet's
+morning brief) can search the CRM, read any record, see what is due, and, if
+you allow it, add records, log calls and move stages. It cannot delete
+anything and cannot send email.
+
+- **Claude apps**: *Settings → Connectors → Add custom connector*, name it
+  "Lotus Festival", URL `https://<your site>/mcp`. Claude opens the festival's
+  sign-in page; sign in with your `/admin` account and choose *read* or *read
+  and write*.
+- **Claude Code**: `claude mcp add --transport http lotus https://<your site>/mcp`,
+  then `/mcp` to sign in.
+
+Edits made through Claude show in *Recent changes* as "you via Claude" and can
+be undone like any other. Removing someone from `ADMIN_USERS` also cuts off
+their connector. Connector sign-ins are stored in the `OAUTH_KV` namespace,
+which the first deploy creates.
+
+## Who can do what
+
+Everyone in `ADMIN_USERS` is an admin unless `ADMIN_ROLES` says otherwise.
+Set it as a variable or secret with `email:role` pairs, comma-separated, for
+example `volunteer@example.org:viewer, chair@example.org:editor`.
+
+| Role | Can |
+| --- | --- |
+| viewer | look and search |
+| editor | also add, edit, log, import, move stages, save views, undo, and use Ask Claude and a read-write connector |
+| admin | also delete, merge duplicates, start next year, and load the starting data |
 
 ## Where the starting data came from
 
@@ -66,49 +138,64 @@ The seed is safe to run again: it never overwrites a record someone has edited.
 
 ```bash
 npm install
-npm run db:seed      # creates .data/pglite and loads the starting data
+npm run db:seed      # creates the local D1 database and loads the starting data
 npm run dev
 ```
 
 Open <http://localhost:3000/admin> and sign in as `admin@localhost` /
 `lotus-admin`. That account exists only in development.
 
-With no `DATABASE_URL`, development uses PGlite — real Postgres compiled to
-WASM, stored in `.data/` (git-ignored). Nothing to install.
+`next dev` starts Cloudflare's local platform, so development uses a local D1
+database — the same SQLite engine as production — stored in `.wrangler/state`
+(git-ignored). Nothing to install. `npm run preview` builds the real Worker and
+runs it locally, which is the closest thing to production.
 
-## Deploying on Railway
+## Deploying on Cloudflare
 
-1. In the Railway project, **add a Postgres database** (*New → Database →
-   PostgreSQL*). Railway backs it up and runs it next to the web service.
-2. On the `web` service, set these variables:
-   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference, so it follows
-     the database if its password rotates)
+The whole site, public pages and `/admin`, is one Cloudflare Worker, and the
+database is Cloudflare D1. Both fit in the free plan. Full steps are in
+[`DEPLOYMENT.md`](DEPLOYMENT.md#deploying-to-cloudflare); the parts that matter
+for the backend:
+
+1. **Deploy once** (`npm run deploy`, or connect the repository in the
+   dashboard). The first deploy creates the D1 database `lotus-festival` and
+   binds it as `DB`. The tables are created on the first request.
+2. **Set two secrets** on the Worker (*Workers & Pages → lotus-festival →
+   Settings → Variables and Secrets*, type *Secret*), or with
+   `npx wrangler secret put NAME`:
    - `ADMIN_SESSION_SECRET` = the output of `openssl rand -base64 48`
    - `ADMIN_USERS` = one `email:hash` entry per person, comma-separated. Make
      each hash on your own machine with `npm run admin:hash -- person@example.org`;
      it asks for the password without showing it. Send people their password
      in person or by phone, not in the same email as the link.
-3. Deploy. The tables are created on the first request.
-4. Load the starting data once, from your machine:
-   `DATABASE_URL="<Railway's public connection URL>" DATABASE_SSL=true npm run db:seed`.
-5. Visit `/admin` on the live site.
-
-All three variables are declared as `preserve()` in
-[`.railway/railway.ts`](../.railway/railway.ts), so set them on Railway
-before the next `railway config apply`.
+3. **Sign in to `/admin` and press "Load the starting data"** on the dashboard.
+   The button shows while the database is empty.
+4. **Optional:** `ANTHROPIC_API_KEY` for Ask Claude, and `ADMIN_ROLES` for
+   viewer and editor accounts (both below).
 
 **To remove someone's access**, delete their entry from `ADMIN_USERS`. Their
 session stops working on their next click. **To sign everyone out**, rotate
 `ADMIN_SESSION_SECRET`.
 
+**Backups.** D1 keeps point-in-time history (Time Travel: 7 days on the free
+plan, 30 on Workers Paid), so a bad
+edit or a deleted record can be rolled back with
+`npx wrangler d1 time-travel restore lotus-festival --timestamp=<unix time>`.
+Restoring overwrites the database in place. For a
+copy you hold yourself, use the CSV export on each list, or
+`npx wrangler d1 export lotus-festival --remote --output=lotus.sql`.
+
 ## How it is built
 
-- **Postgres, two ways.** [`src/lib/db/index.ts`](../src/lib/db/index.ts) uses
-  `pg` when `DATABASE_URL` is set and PGlite otherwise — but never PGlite in
-  production, where a disk that is wiped on every deploy would silently lose
-  the sponsor list. Migrations are plain SQL in
-  [`src/lib/db/migrations.ts`](../src/lib/db/migrations.ts), applied in order
-  on first connection. Append, never edit.
+- **SQLite on D1.** [`src/lib/db/index.ts`](../src/lib/db/index.ts) talks to
+  the D1 binding on Workers and under `next dev`, and to Node's built-in
+  `node:sqlite` in the tests. In production with no binding it refuses to fall
+  back to a local file, which a Worker does not have anyway. Migrations are
+  plain SQL in [`src/lib/db/migrations.ts`](../src/lib/db/migrations.ts),
+  applied in order on first connection, each as one atomic batch. Append,
+  never edit. D1 allows 50 queries per request on the free plan, so anything
+  that writes many rows (the starting data) goes through `db.batch`, which
+  counts as one.
 - **One definition per record type.** Lists, forms, validation, search, filters
   and CSV columns are all generated from
   [`src/lib/crm/entities.ts`](../src/lib/crm/entities.ts). To add a field, add

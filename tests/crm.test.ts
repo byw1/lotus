@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-process.env.PGLITE_DIR = "memory://";
-delete process.env.DATABASE_URL;
+process.env.SQLITE_PATH = ":memory:";
 
 import {
   createAdminToken,
@@ -175,7 +174,11 @@ describe("the operations database", () => {
       startedAt: 1,
     });
     const [stored] = await db.query("SELECT payload FROM submissions WHERE id = $1", [id]);
-    assert.equal("homepage" in (stored.payload as object), false, "anti-spam fields are not kept");
+    assert.equal(
+      "homepage" in JSON.parse(String(stored.payload)),
+      false,
+      "anti-spam fields are not kept",
+    );
 
     const orgId = await addSubmissionToCrm(db, id, 2027);
     const booths = await db.query("SELECT * FROM booths WHERE organization_id = $1", [orgId]);

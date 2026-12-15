@@ -45,5 +45,10 @@ e2e/.auth/
 test-results/
 playwright-report/
 
-# Local operations database (PGlite)
+# Local operations database (node:sqlite fallback)
 /.data/
+
+# Cloudflare: local bindings state, OpenNext build output, local secrets
+/.wrangler/
+/.open-next/
+.dev.vars*

@@ -1,3 +1,4 @@
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 
 /**
@@ -59,9 +60,6 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // PGlite (the local development database) loads its WASM from its own
-  // package directory, so it must not be bundled. `pg` is external by default.
-  serverExternalPackages: ["@electric-sql/pglite"],
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
   },
@@ -71,3 +69,10 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+/*
+ * Gives `next dev` the same Cloudflare bindings production has, most
+ * importantly a local D1 database (kept in .wrangler/state), so /admin runs
+ * the same engine and SQL in development as on Workers.
+ */
+if (process.env.NODE_ENV === "development") initOpenNextCloudflareForDev();

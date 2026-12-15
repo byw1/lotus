@@ -140,8 +140,8 @@ public/photos/          Festival photographs, one folder per year
 tests/                  Geometry, session crypto, validation, spam
 e2e/                    The gate, the forms, hydration, axe on every page
 docs/                   You are here
-.railway/railway.ts     How it is deployed: one service, no database.
-                        Delete it if you deploy somewhere else.
+wrangler.jsonc          How it is deployed: one Cloudflare Worker plus a D1
+open-next.config.ts     database for /admin. See docs/DEPLOYMENT.md.
 ```
 
 ---
@@ -214,7 +214,7 @@ session's crypto, the form schemas, and the spam heuristics.
 | [`docs/REUSE.md`](docs/REUSE.md) | **Building something else.** What is worth taking, what it cost, and what not to copy |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the thing is built and why — the gate, the form pipeline, the design system, the procedural scenes |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | **For the board.** The `/admin` back office: sponsors, vendors, contacts, grants and tasks, and how to deploy it |
-| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Vercel, Railway and plain Node, every environment variable, and the launch checklist |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Cloudflare, Vercel and plain Node, every environment variable, and the launch checklist |
 | [`docs/CONTENT.md`](docs/CONTENT.md) | For the festival committee: how to change the country, the dates, the program, the FAQ, the photographs |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Where every fact came from, and where the sources contradict each other |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Getting set up, the house rules, what to run before a PR |
