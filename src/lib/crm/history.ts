@@ -181,7 +181,13 @@ export async function undoChange(db: Db, changeId: number): Promise<UndoResult> 
       params: [...columns.map((column) => before[column]), id],
     });
   } else {
-    const before = JSON.parse(change.before ?? "null") as { row: Row; cascade?: Cascade } | null;
+    const before = JSON.parse(change.before ?? "null") as {
+      row: Row;
+      cascade?: Cascade;
+      /** Set when the record was merged into another: what moved over. */
+      moved?: { table: string; column: string; ids: number[] }[];
+      mergedInto?: number;
+    } | null;
     if (!before?.row) return { ok: false, message: "Nothing to restore." };
     statements.push(insertRow(table, before.row));
     for (const [child, rows] of Object.entries(before.cascade?.deleted ?? {})) {
@@ -192,6 +198,13 @@ export async function undoChange(db: Db, changeId: number): Promise<UndoResult> 
       statements.push({
         text: `UPDATE ${child} SET ${column} = $1 WHERE id IN (${ids.map((_, index) => `$${index + 2}`).join(", ")}) AND ${column} IS NULL`,
         params: [id, ...ids],
+      });
+    }
+    for (const { table: child, column, ids } of before.moved ?? []) {
+      if (!ids.length || !before.mergedInto) continue;
+      statements.push({
+        text: `UPDATE ${child} SET ${column} = $1 WHERE ${column} = $2 AND id IN (${ids.map((_, index) => `$${index + 3}`).join(", ")})`,
+        params: [id, before.mergedInto, ...ids],
       });
     }
   }

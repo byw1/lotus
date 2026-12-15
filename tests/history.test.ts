@@ -135,3 +135,53 @@ describe("CSV import", () => {
     );
   });
 });
+
+describe("duplicates", () => {
+  let db: Db;
+  before(async () => {
+    db = (await getDb())!;
+    await runSeed(db);
+  });
+  after(() => resetDb());
+
+  it("finds look-alike organizations, merges them, and the merge can be undone", async () => {
+    const { findDuplicates, mergeRecords, nameKey } = await import("../src/lib/crm/duplicates");
+    const { undoChange } = await import("../src/lib/crm/history");
+    assert.equal(nameKey("The Echo Park Co., Inc."), nameKey("echo park"));
+
+    const keep = await createRecord(db, entities.organizations, {
+      name: "Dup Test Bakery",
+      kind: "company",
+      tags: "food",
+    });
+    const drop = await createRecord(db, entities.organizations, {
+      name: "Dup Test Bakery, Inc.",
+      kind: "company",
+      website: "https://dupbakery.example",
+      tags: "2023-vendor",
+    });
+    const booth = await createRecord(db, entities.booths, {
+      organization_id: drop,
+      festival_year: 2027,
+      booth_type: "food",
+      status: "applied",
+    });
+    const pairs = await findDuplicates(db);
+    assert.ok(
+      pairs.some(
+        (pair) => [pair.a.id, pair.b.id].map(Number).sort().join() === [keep, drop].sort().join(),
+      ),
+    );
+
+    assert.equal(await mergeRecords(db, entities.organizations, keep, drop, "a@example.org"), true);
+    const kept = await getRecord(db, entities.organizations, keep);
+    assert.equal(kept?.website, "https://dupbakery.example");
+    assert.equal(kept?.tags, "food, 2023-vendor");
+    assert.equal(Number((await getRecord(db, entities.booths, booth))?.organization_id), keep);
+    assert.equal(await getRecord(db, entities.organizations, drop), null);
+
+    const [deletion] = await listChanges(db, { table: "organizations", recordId: drop });
+    assert.equal((await undoChange(db, deletion.id)).ok, true);
+    assert.equal(Number((await getRecord(db, entities.booths, booth))?.organization_id), drop);
+  });
+});

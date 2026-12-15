@@ -122,6 +122,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   Recent changes
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/admin/duplicates"
+                  className="hover:bg-lake-soft block rounded-md px-3 py-1.5"
+                >
+                  Possible duplicates
+                </Link>
+              </li>
               <li aria-hidden="true" className="border-line my-1 hidden border-t md:block" />
               {entityOrder.map((key) => (
                 <li key={key}>

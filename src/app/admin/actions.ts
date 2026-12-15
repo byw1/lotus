@@ -23,6 +23,7 @@ import {
   setBoardValue,
   updateRecord,
 } from "@/lib/crm/repo";
+import { mergeRecords } from "@/lib/crm/duplicates";
 import { undoBatch, undoChange } from "@/lib/crm/history";
 import { planImport, runImport, type ImportPlan } from "@/lib/crm/importer";
 import { runSeed } from "@/lib/crm/seed";
@@ -321,5 +322,23 @@ export async function undoImport(batch: string): Promise<void> {
     result.ok
       ? `${result.href}?done=${encodeURIComponent(result.message)}`
       : `/admin/history?error=${encodeURIComponent(result.message)}`,
+  );
+}
+
+/** Merge one record into another, from the duplicates page. */
+export async function mergeDuplicate(
+  entityKey: string,
+  keepId: number,
+  dropId: number,
+): Promise<void> {
+  const author = await requireAdmin();
+  const entity = getEntity(entityKey);
+  if (!entity) return;
+  const merged = await mergeRecords(await dbOrThrow(), entity, keepId, dropId, author);
+  revalidatePath("/admin", "layout");
+  redirect(
+    merged
+      ? `/admin/duplicates?done=${encodeURIComponent("Merged. You can undo it from Recent changes.")}`
+      : "/admin/duplicates",
   );
 }
