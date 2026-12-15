@@ -1,119 +1,159 @@
 import { migrations } from "./migrations";
 
 /**
- * The operations database.
+ * The operations database: SQLite, in one of two places.
  *
- * Two backends behind one tiny interface, the same shape as the rate limiter:
+ *   - **Cloudflare D1**, through the `DB` binding declared in `wrangler.jsonc`.
+ *     This is what runs in production on Workers. `next dev` gets a local D1
+ *     too (stored in `.wrangler/state`), because `next.config.ts` starts the
+ *     Cloudflare dev platform, so development runs the same engine and SQL.
+ *   - **Node's built-in SQLite** (`node:sqlite`), only outside production and
+ *     only when there is no binding: the tests use it in memory, and plain
+ *     `next start` uses a file in `.data/`.
  *
- *   - **Postgres**, through `pg`, whenever `DATABASE_URL` is set. This is what
- *     runs in production (Railway's Postgres plugin sets the variable).
- *   - **PGlite**, Postgres compiled to WASM, when it is not — but only outside
- *     production. A fresh clone gets a real Postgres with no install, stored in
- *     `.data/pglite`, and the tests get one in memory.
- *
- * In production with no `DATABASE_URL` there is deliberately no fallback. An
- * embedded database on a host whose disk is thrown away on every deploy would
- * look like it worked and then lose the sponsor list. `getDb()` returns null,
- * and the admin pages say the database is not configured.
+ * In production with no binding there is deliberately no fallback. A file on
+ * a host that throws its disk away on every deploy would look like it worked
+ * and then lose the sponsor list. `getDb()` returns null, and the admin pages
+ * say the database is not configured.
  *
  * Every query is parameterized. Identifiers (table and column names) only ever
  * come from the entity definitions in `lib/crm/entities.ts`, never from a
- * request.
+ * request. Queries are written with `$1, $2…` placeholders, which this module
+ * rewrites to SQLite's numbered `?1, ?2…`.
  */
 
 export type Row = Record<string, unknown>;
 
+export type Statement = { text: string; params?: unknown[] };
+
 export interface Db {
   query<T extends Row = Row>(text: string, params?: unknown[]): Promise<T[]>;
+  /** Run statements atomically: all of them, or none. */
+  batch(statements: Statement[]): Promise<void>;
   close(): Promise<void>;
 }
 
-/** Postgres type OIDs we parse ourselves so both backends agree. */
-const INT8 = 20;
-const DATE = 1082;
-const TIMESTAMPTZ = 1184;
-const NUMERIC = 1700;
+/** SQL for "now" as an ISO-8601 UTC string, the format every timestamp uses. */
+export const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
-async function connectPostgres(url: string): Promise<Db> {
-  const pg = (await import("pg")).default;
-  const types = {
-    getTypeParser(oid: number, format?: "text" | "binary") {
-      if (oid === INT8 || oid === NUMERIC) return (value: string) => Number(value);
-      if (oid === DATE) return (value: string) => value;
-      if (oid === TIMESTAMPTZ) return (value: string) => new Date(value).toISOString();
-      return pg.types.getTypeParser(oid, format);
-    },
+/** `$1` → `?1`. The SQL in this codebase never contains a literal `$`. */
+export function toSqlite(text: string): string {
+  return text.replace(/\$(\d+)/g, "?$1");
+}
+
+/** SQLite has no booleans and no undefined. */
+function bindable(params: unknown[]): unknown[] {
+  return params.map((value) =>
+    value === undefined ? null : typeof value === "boolean" ? (value ? 1 : 0) : value,
+  );
+}
+
+/** Split a migration into statements. Migrations hold no `;` inside strings. */
+export function splitStatements(sql: string): string[] {
+  return sql
+    .split(/;\s*(?:\n|$)/)
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+}
+
+/** The slice of the D1 binding this module uses. */
+export interface D1Like {
+  prepare(query: string): {
+    bind(...values: unknown[]): D1StatementLike;
+  } & D1StatementLike;
+  batch(statements: D1StatementLike[]): Promise<unknown>;
+}
+interface D1StatementLike {
+  all<T = Row>(): Promise<{ results: T[] }>;
+}
+
+export function fromD1(d1: D1Like): Db {
+  const prepare = (text: string, params: unknown[] = []) => {
+    const statement = d1.prepare(toSqlite(text));
+    return params.length ? statement.bind(...bindable(params)) : statement;
   };
-  const pool = new pg.Pool({
-    connectionString: url,
-    max: Number(process.env.DATABASE_POOL_MAX ?? 5),
-    // Railway's internal network is plain TCP; its public proxy and most
-    // managed hosts want TLS. `DATABASE_SSL=true` opts in.
-    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined,
-    types: types as never,
-  });
   return {
     async query<T extends Row>(text: string, params: unknown[] = []) {
-      const result = await pool.query(text, params);
-      return result.rows as T[];
+      const { results } = await prepare(text, params).all<T>();
+      return results ?? [];
     },
-    close: () => pool.end(),
+    async batch(statements) {
+      if (!statements.length) return;
+      await d1.batch(statements.map((statement) => prepare(statement.text, statement.params)));
+    },
+    close: async () => {},
   };
 }
 
-async function connectPglite(dataDir: string): Promise<Db> {
-  const { PGlite } = await import("@electric-sql/pglite");
-  if (dataDir !== "memory://") {
+export async function openSqlite(path: string): Promise<Db> {
+  const { DatabaseSync } = await import("node:sqlite");
+  if (path !== ":memory:") {
     const { mkdir } = await import("node:fs/promises");
-    await mkdir(dataDir, { recursive: true });
+    const { dirname } = await import("node:path");
+    await mkdir(dirname(path), { recursive: true });
   }
-  const db = new PGlite(dataDir, {
-    parsers: {
-      [INT8]: (value: string) => Number(value),
-      [NUMERIC]: (value: string) => Number(value),
-      [DATE]: (value: string) => value,
-      [TIMESTAMPTZ]: (value: string) => new Date(value).toISOString(),
-    },
-  });
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA foreign_keys = ON");
+  const run = <T extends Row>(text: string, params: unknown[] = []) =>
+    db
+      .prepare(toSqlite(text))
+      .all(...(bindable(params) as never[]))
+      .map((row) => ({ ...row }) as T);
   return {
     async query<T extends Row>(text: string, params: unknown[] = []) {
-      const result = params.length
-        ? await db.query<T>(text, params)
-        : await db.exec(text).then((r) => ({ rows: (r.at(-1)?.rows ?? []) as T[] }));
-      return result.rows;
+      return run<T>(text, params);
     },
-    close: () => db.close(),
+    async batch(statements) {
+      db.exec("BEGIN");
+      try {
+        for (const statement of statements) run(statement.text, statement.params);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    close: async () => db.close(),
   };
 }
 
-async function migrate(db: Db): Promise<void> {
+export async function migrate(db: Db): Promise<void> {
   await db.query(
-    "CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
+    `CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at text NOT NULL DEFAULT (${NOW}))`,
   );
   const done = new Set(
     (await db.query<{ id: string }>("SELECT id FROM schema_migrations")).map((row) => row.id),
   );
   for (const migration of migrations) {
     if (done.has(migration.id)) continue;
-    await db.query("BEGIN");
-    try {
-      await db.query(migration.sql);
-      await db.query("INSERT INTO schema_migrations (id) VALUES ($1)", [migration.id]);
-      await db.query("COMMIT");
-    } catch (error) {
-      await db.query("ROLLBACK");
-      throw error;
-    }
+    await db.batch([
+      ...splitStatements(migration.sql).map((text) => ({ text })),
+      { text: "INSERT INTO schema_migrations (id) VALUES ($1)", params: [migration.id] },
+    ]);
+  }
+}
+
+/** The D1 binding, when running on Workers or under `next dev`. */
+async function d1Binding(): Promise<D1Like | null> {
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const { env } = await getCloudflareContext({ async: true });
+    return ((env as { DB?: D1Like }).DB ?? null) as D1Like | null;
+  } catch {
+    return null; // not on Workers, and the dev platform is not running
   }
 }
 
 /** Where the database lives, or null when none is configured. */
-export function databaseTarget():
-  { kind: "postgres"; url: string } | { kind: "pglite"; dir: string } | null {
-  const url = process.env.DATABASE_URL?.trim();
-  if (url) return { kind: "postgres", url };
+export async function databaseTarget(): Promise<
+  { kind: "d1"; d1: D1Like } | { kind: "sqlite"; path: string } | null
+> {
+  const path = process.env.SQLITE_PATH?.trim();
+  if (path) return { kind: "sqlite", path };
+  const d1 = await d1Binding();
+  if (d1) return { kind: "d1", d1 };
   if (process.env.NODE_ENV === "production") return null;
-  return { kind: "pglite", dir: process.env.PGLITE_DIR?.trim() || ".data/pglite" };
+  return { kind: "sqlite", path: ".data/lotus.sqlite" };
 }
 
 type Holder = { promise?: Promise<Db | null> };
@@ -121,16 +161,15 @@ const holder = ((globalThis as { __lotusDb?: Holder }).__lotusDb ??= {});
 
 /**
  * The shared, migrated connection. Kept on `globalThis` so Next's module
- * re-evaluation in development does not open a new pool on every edit.
+ * re-evaluation in development does not reopen it on every edit. On Workers
+ * the D1 binding lives as long as the isolate, so migrations are checked once
+ * per isolate, not once per request.
  */
 export function getDb(): Promise<Db | null> {
   holder.promise ??= (async () => {
-    const target = databaseTarget();
+    const target = await databaseTarget();
     if (!target) return null;
-    const db =
-      target.kind === "postgres"
-        ? await connectPostgres(target.url)
-        : await connectPglite(target.dir);
+    const db = target.kind === "d1" ? fromD1(target.d1) : await openSqlite(target.path);
     await migrate(db);
     return db;
   })().catch((error) => {

@@ -15,6 +15,7 @@ import {
 import { requireAdmin } from "@/lib/admin/session";
 import { entities, getEntity } from "@/lib/crm/entities";
 import { createRecord, deleteRecord, setBoardValue, updateRecord } from "@/lib/crm/repo";
+import { runSeed } from "@/lib/crm/seed";
 import { addSubmissionToCrm } from "@/lib/crm/submissions";
 import { parseRecord } from "@/lib/crm/values";
 import { getDb } from "@/lib/db";
@@ -160,6 +161,17 @@ export async function addToCrm(submissionId: number): Promise<void> {
   const orgId = await addSubmissionToCrm(await dbOrThrow(), submissionId, site.year);
   revalidatePath("/admin", "layout");
   redirect(`/admin/${entities.organizations.key}/${orgId}`);
+}
+
+/**
+ * Load the publicly sourced starting data (src/lib/crm/seed-data.ts). Offered
+ * on the dashboard while the database is empty, so a fresh deployment can be
+ * filled without a terminal. Idempotent, like `npm run db:seed`.
+ */
+export async function loadStartingData(): Promise<void> {
+  await requireAdmin();
+  await runSeed(await dbOrThrow());
+  revalidatePath("/admin", "layout");
 }
 
 /** One-click stage or status change, from a board column or a record page. */

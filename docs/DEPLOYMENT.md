@@ -1,14 +1,17 @@
 # Deployment
 
-This site is an ordinary Next.js 16 application. It has no database, no queue and
-no persistent storage, so deploying it is mostly a matter of setting environment
-variables correctly and then, on launch day, changing one of them.
+This site is an ordinary Next.js 16 application. The public site has no
+database, no queue and no persistent storage, so deploying it is mostly a matter
+of setting environment variables correctly and then, on launch day, changing one
+of them. The `/admin` back office adds one SQLite database, Cloudflare D1, which
+is why production runs on Cloudflare Workers (see "Deploying to Cloudflare").
 
 Two things it is **not**: it is not a static export, and it is not serverless-only.
 `src/app/robots.ts` and `src/app/sitemap.ts` are `force-dynamic` on purpose — they
 read `PREVIEW_MODE` at request time so that launch takes effect immediately
 rather than at the next deploy — and the homepage reads a cookie. Any host that
-can run `next start` on Node 22 will do.
+can run `next start` on Node 22 will serve the public site; `/admin` then says
+its database is not configured.
 
 ---
 
@@ -65,7 +68,7 @@ anyway, so that turning the gate back on is a one-variable operation.
 | --- | --- | --- |
 | `UPSTASH_REDIS_REST_URL` | Optional | Falls back to the in-process limiter. |
 | `UPSTASH_REDIS_REST_TOKEN` | Optional | Same. Both must be present, or neither is used. |
-| `CLIENT_IP_HEADER` | **Platform-dependent** | Names the one header the rate limiter will trust for the client's address. Unset, it guesses: leftmost `x-forwarded-for`, then `x-real-ip`. That guess is right on Vercel and wrong anywhere the edge does not overwrite `x-forwarded-for` — including Railway, whose documented header is `X-Real-IP`. Where the guess is wrong, a caller can send their own `x-forwarded-for` and collect a fresh rate-limit budget for every address they invent. Set it to what your platform documents. |
+| `CLIENT_IP_HEADER` | **Platform-dependent** | Names the one header the rate limiter will trust for the client's address. Unset, it guesses: leftmost `x-forwarded-for`, then `x-real-ip`. That guess is right on Vercel and wrong anywhere the edge does not overwrite `x-forwarded-for`. On Cloudflare it is `cf-connecting-ip`, already set in `wrangler.jsonc`. Where the guess is wrong, a caller can send their own `x-forwarded-for` and collect a fresh rate-limit budget for every address they invent. Set it to what your platform documents. |
 
 On a single long-lived Node server the in-process limiter is genuinely correct.
 **On serverless it is a speed bump, not a wall** — every instance keeps its own
@@ -99,86 +102,60 @@ Notes specific to Vercel:
   duplicate the CSP — two `Content-Security-Policy` headers intersect, and the
   result is stricter than either and very hard to debug.
 
-## Deploying to Railway
+## Deploying to Cloudflare
 
-Railway runs a real Node process rather than serverless functions, which suits
-this app: `src/proxy.ts` is on the Node runtime, the homepage reads a cookie,
-and the in-process rate limiter is genuinely correct on one long-lived server.
+The production setup. The whole site, public pages, forms and `/admin`, runs
+as one Cloudflare Worker built with the
+[OpenNext adapter](https://opennext.js.org/cloudflare), and the operations
+database is Cloudflare D1. Everything is described in
+[`wrangler.jsonc`](../wrangler.jsonc) and fits in the Workers free plan
+(the compressed Worker is about 2.3 MB of the 3 MB free limit).
 
-The deployment is described in [`.railway/railway.ts`](../.railway/railway.ts) —
-one service, no database, no volume — so it is reviewable in a pull request
-rather than remembered by whoever clicked through the dashboard.
-
-1. **Create the project and connect the repo.** In Railway: *New Project →
-   Deploy from GitHub repo → `byw1/lotus`*. Railpack detects Next.js on its own.
-2. **Set the four secrets on Railway**, before the first apply. The config file
-   lists them as `preserve()`, which keeps whatever Railway holds and never
-   writes a real value into the repository:
-
-   ```bash
-   railway variables \
-     --set "PREVIEW_PASSWORD=..." \
-     --set "PREVIEW_SESSION_SECRET=$(openssl rand -base64 48)" \
-     --set "RESEND_API_KEY=re_..." \
-     --set "EMAIL_FROM=Los Angeles Lotus Festival <no-reply@your-domain>" \
-     --set "EMAIL_TO=..."
-   ```
-3. **Apply the rest.** `plan` is read-only and prints exactly what would change;
-   `apply` plans again and asks before doing anything.
+1. **Deploy.** Either connect the repository in the dashboard (*Workers &
+   Pages → Create → Import a repository*) with build command
+   `npx opennextjs-cloudflare build` and deploy command
+   `npx opennextjs-cloudflare deploy`, so every merge to `main` deploys
+   itself; or deploy from a machine:
 
    ```bash
-   npm install          # the `railway` package is a devDependency
-   railway login && railway link
-   railway config plan
-   railway config apply
+   npm ci
+   npx wrangler login
+   npm run deploy
    ```
-4. **Add the custom domain** in Railway, then point `NEXT_PUBLIC_SITE_URL` at it
-   in `.railway/railway.ts` and apply again. Until then it resolves to the
-   generated `*.up.railway.app` domain on its own.
-5. Run the smoke test below.
 
-The festival's own deployment is `lotus-festival / web` in the `@bywilliaml`
-Railway workspace, serving <https://web-production-205af.up.railway.app> with
-the preview gate up. `RESEND_API_KEY` is not set on it yet, so form submissions
-are written to the deploy log rather than emailed — see the long-lead item in
-the launch checklist.
+   The first deploy creates the D1 database `lotus-festival` and binds it as
+   `DB`. The site comes up on `https://lotus-festival.<your-subdomain>.workers.dev`.
+2. **Set the secrets** in *Workers & Pages → lotus-festival → Settings →
+   Variables and Secrets* (type *Secret*), or with `npx wrangler secret put NAME`:
+   `PREVIEW_PASSWORD`, `PREVIEW_SESSION_SECRET`, `RESEND_API_KEY`,
+   `EMAIL_FROM`, `EMAIL_TO`, `ADMIN_USERS`, `ADMIN_SESSION_SECRET`. Secrets
+   take effect immediately, with no redeploy.
+3. **Set `NEXT_PUBLIC_SITE_URL` as a build variable**, not a runtime one.
+   `NEXT_PUBLIC_` values are baked into the pages at build time. With the
+   dashboard's Git integration that is *Settings → Build → Variables*; from a
+   machine, put it in the environment of `npm run deploy`. Until a custom
+   domain exists, use the `workers.dev` address.
+4. **Add the custom domain** under *Settings → Domains & Routes*, point
+   `NEXT_PUBLIC_SITE_URL` at it and deploy again.
+5. **Fill the database**: sign in to `/admin` and press *Load the starting
+   data*. See [`OPERATIONS.md`](OPERATIONS.md).
 
-Four things are Railway-specific and worth understanding rather than copying:
+Things that are Cloudflare-specific and worth understanding:
 
-- **`CLIENT_IP_HEADER=x-real-ip`, set in the config file.** Railway's edge
-  [documents `X-Real-IP`](https://docs.railway.com/networking/public-networking/specs-and-limits)
-  as the client's remote IP and says nothing about `x-forwarded-for`. So an
-  `x-forwarded-for` arriving at the app came from the caller, and the default
-  guess would key the rate limiter on a header anyone can set.
-- **Never set `NODE_ENV`.** Railway applies service variables to the build as
-  well as the run, and `npm ci` with `NODE_ENV=production` omits
-  devDependencies — which is where TypeScript, Tailwind and the PostCSS plugin
-  live, so `next build` fails. It is not needed: `next start` sets
-  `NODE_ENV=production` itself when it is unset, which is what makes the session
-  cookie `Secure` and the preview gate fail closed.
-- **Two ports have to agree**, and this is the one that will bite you. Railway
-  injects `PORT=8080` and `next start` obeys it; the Railway domain has a target
-  port of its own. Generate the domain **without pinning a target port** and
-  Railway routes to whatever the app is listening on — nothing to set. Pin the
-  target port to anything else and the app stays on 8080 while the edge knocks
-  on the other one: the deploy reports SUCCESS, the logs look perfect, and every
-  request comes back `502 Application failed to respond`. If you do pin it, set
-  `PORT` to the same number, and declare it in `.railway/railway.ts` — IaC reads
-  an undeclared variable as one to delete, so leaving it out means the next
-  `railway config apply` takes the site down.
-- **`NEXT_PUBLIC_SITE_URL` is baked in at build time**, like every
-  `NEXT_PUBLIC_` value. Changing it needs a redeploy, not a restart. It is set
-  to `https://${{RAILWAY_PUBLIC_DOMAIN}}` so a fresh deploy is self-consistent
-  before anyone has chosen a domain.
-
-TLS, the `Secure` cookie and the security headers all work as they should:
-Railway terminates TLS at its edge and forwards over the private network, and
-the headers in `next.config.ts` are set by the app itself, so there is nothing
-to configure at the platform.
-
-If you would rather not use Infrastructure as Code, delete `.railway/` and the
-`railway` devDependency and set the same variables in the dashboard. Nothing in
-`src/` imports any of it.
+- **`CLIENT_IP_HEADER=cf-connecting-ip`**, set in `wrangler.jsonc`. Cloudflare
+  sets that header at its edge and overwrites anything a caller sends, so the
+  rate limiter cannot be fooled with a made-up address.
+- **The rate limiter is per isolate** unless Upstash is configured: each
+  Cloudflare location keeps its own counters, and they reset when the isolate
+  is recycled. A speed bump, not a wall, as on any serverless host.
+- **`proxy.ts` runs as Node.js middleware**, which the adapter supports and
+  marks experimental. The build prints a warning saying so; it is expected.
+- **The public pages are prerendered** and served from the Worker's static
+  assets (`open-next.config.ts`). Nothing on the site revalidates, so no cache
+  storage (KV or R2) is needed.
+- **`npm run preview`** builds the real Worker and runs it locally against a
+  local D1, with secrets from a git-ignored `.dev.vars` file. It is the
+  closest thing to production you can run on a laptop.
 
 ## Deploying to a plain Node host
 

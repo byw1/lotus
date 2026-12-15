@@ -1,4 +1,4 @@
-import type { Db, Row } from "@/lib/db";
+import { NOW, type Db, type Row } from "@/lib/db";
 
 import { COMMITTED_STAGES, entities, optionLabel, type EntityDef, type FieldDef } from "./entities";
 import { formatMoney, toCsv } from "./values";
@@ -7,7 +7,7 @@ import { formatMoney, toCsv } from "./values";
  * Reads and writes for the operations backend.
  *
  * Every function takes the `Db` explicitly, so the tests can hand in an
- * in-memory PGlite and the scripts can hand in whatever they opened.
+ * in-memory SQLite and the scripts can hand in whatever they opened.
  */
 
 export type ListOptions = {
@@ -39,11 +39,12 @@ export async function listRecords(
   if (q) {
     params.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     const columns = entity.search.map(
-      (column) => `COALESCE(t.${ident(column)}::text, '') ILIKE $${params.length}`,
+      (column) =>
+        `COALESCE(CAST(t.${ident(column)} AS text), '') LIKE $${params.length} ESCAPE '\\'`,
     );
     // Records that hang off an organization are also found by its name.
     if (orgColumn) {
-      columns.push(`COALESCE(org.name, '') ILIKE $${params.length}`);
+      columns.push(`COALESCE(org.name, '') LIKE $${params.length} ESCAPE '\\'`);
     }
     where.push(`(${columns.join(" OR ")})`);
   }
@@ -60,7 +61,7 @@ export async function listRecords(
 
   const join = orgColumn
     ? `LEFT JOIN organizations org ON org.id = t.${ident(orgColumn)}`
-    : "LEFT JOIN LATERAL (SELECT NULL::text AS name) org ON true";
+    : "LEFT JOIN (SELECT NULL AS name) org ON 1 = 1";
   const select = orgColumn ? "t.*, org.name AS organization_name" : "t.*";
 
   params.push(Math.min(options.limit ?? 500, 2000));
@@ -107,7 +108,7 @@ export async function updateRecord(
   if (!columns.length) return;
   await db.query(
     `UPDATE ${ident(entity.table)} SET ${columns.map((name, index) => `${ident(name)} = $${index + 1}`).join(", ")},
-     updated_at = now() WHERE id = $${columns.length + 1}`,
+     updated_at = ${NOW} WHERE id = $${columns.length + 1}`,
     [...columns.map((name) => values[name]), id],
   );
 }
@@ -192,31 +193,32 @@ export type Dashboard = {
 };
 
 export async function dashboard(db: Db, year: number, today: string): Promise<Dashboard> {
-  const countRows = await db.query<{ table: string; count: number }>(
-    Object.values(entities)
-      .map(
-        (entity) =>
-          `SELECT '${entity.key}' AS table, count(*)::int AS count FROM ${ident(entity.table)}`,
-      )
-      .join(" UNION ALL "),
+  // One row of scalar subqueries rather than a UNION: D1 caps the number of
+  // terms in a compound SELECT well below the number of tables.
+  const [countRow] = await db.query(
+    `SELECT ${Object.values(entities)
+      .map((entity) => `(SELECT count(*) FROM ${ident(entity.table)}) AS ${ident(entity.key)}`)
+      .join(", ")}`,
   );
-  const counts = Object.fromEntries(countRows.map((row) => [row.table, Number(row.count)]));
+  const counts = Object.fromEntries(
+    Object.entries(countRow ?? {}).map(([key, value]) => [key, Number(value)]),
+  );
 
   const [pipeline, booths, deadlines, tasks, followUps, submissions] = await Promise.all([
     db.query<{ stage: string; count: number; cash: number; in_kind: number }>(
-      `SELECT stage, count(*)::int AS count, COALESCE(sum(amount_cents), 0)::bigint AS cash,
-              COALESCE(sum(in_kind_cents), 0)::bigint AS in_kind
+      `SELECT stage, count(*) AS count, COALESCE(sum(amount_cents), 0) AS cash,
+              COALESCE(sum(in_kind_cents), 0) AS in_kind
        FROM sponsorships WHERE festival_year = $1 GROUP BY stage`,
       [year],
     ),
     db.query<{ status: string; count: number }>(
-      "SELECT status, count(*)::int AS count FROM booths WHERE festival_year = $1 GROUP BY status",
+      "SELECT status, count(*) AS count FROM booths WHERE festival_year = $1 GROUP BY status",
       [year],
     ),
     db.query(
       `SELECT g.*, org.name AS organization_name FROM grants g LEFT JOIN organizations org ON org.id = g.funder_id
        WHERE g.status NOT IN ('awarded', 'declined', 'missed', 'not-eligible', 'submitted')
-         AND (g.deadline >= $1::date OR (g.deadline IS NULL AND g.timing_note IS NOT NULL))
+         AND (g.deadline >= $1 OR (g.deadline IS NULL AND g.timing_note IS NOT NULL))
        ORDER BY g.deadline NULLS LAST, g.name LIMIT 12`,
       [today],
     ),
@@ -229,9 +231,7 @@ export async function dashboard(db: Db, year: number, today: string): Promise<Da
        WHERE s.next_step_due IS NOT NULL AND s.stage NOT IN ('paid', 'declined', 'past')
        ORDER BY s.next_step_due LIMIT 10`,
     ),
-    db.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM submissions WHERE status = 'new'",
-    ),
+    db.query<{ count: number }>("SELECT count(*) AS count FROM submissions WHERE status = 'new'"),
   ]);
 
   const committed = pipeline.filter((row) => COMMITTED_STAGES.includes(row.stage));
@@ -264,7 +264,7 @@ export async function setBoardValue(
   const field = entity.fields.find((candidate) => candidate.name === entity.boardField);
   if (!field || !field.options?.some((option) => option.value === value)) return false;
   await db.query(
-    `UPDATE ${ident(entity.table)} SET ${ident(field.name)} = $1, updated_at = now() WHERE id = $2`,
+    `UPDATE ${ident(entity.table)} SET ${ident(field.name)} = $1, updated_at = ${NOW} WHERE id = $2`,
     [value, id],
   );
   return true;

@@ -1,4 +1,4 @@
-import { getDb, type Db } from "@/lib/db";
+import { getDb, NOW, type Db } from "@/lib/db";
 
 /**
  * Website applications, kept in the operations database.
@@ -28,7 +28,7 @@ export async function insertSubmission(
   const payload = submissionPayload(data);
   const rows = await db.query<{ id: number }>(
     `INSERT INTO submissions (form, name, email, organization, payload)
-     VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [
       form,
       str(payload.contactName),
@@ -113,7 +113,7 @@ export async function addSubmissionToCrm(db: Db, id: number, year: number): Prom
   const [org] = await db.query<{ id: number }>(
     `INSERT INTO organizations (name, kind, website, tags, source)
      VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (lower(name)) DO UPDATE SET updated_at = now()
+     ON CONFLICT (lower(name)) DO UPDATE SET updated_at = ${NOW}
      RETURNING id`,
     [orgName, kind, str(payload.website), `website-${submission.form}`, source],
   );
@@ -164,7 +164,7 @@ export async function addSubmissionToCrm(db: Db, id: number, year: number): Prom
   }
 
   await db.query(
-    "UPDATE submissions SET status = 'added', organization_id = $1, updated_at = now() WHERE id = $2",
+    `UPDATE submissions SET status = 'added', organization_id = $1, updated_at = ${NOW} WHERE id = $2`,
     [org.id, id],
   );
   return org.id;

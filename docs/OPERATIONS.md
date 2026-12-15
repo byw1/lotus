@@ -66,49 +66,62 @@ The seed is safe to run again: it never overwrites a record someone has edited.
 
 ```bash
 npm install
-npm run db:seed      # creates .data/pglite and loads the starting data
+npm run db:seed      # creates the local D1 database and loads the starting data
 npm run dev
 ```
 
 Open <http://localhost:3000/admin> and sign in as `admin@localhost` /
 `lotus-admin`. That account exists only in development.
 
-With no `DATABASE_URL`, development uses PGlite — real Postgres compiled to
-WASM, stored in `.data/` (git-ignored). Nothing to install.
+`next dev` starts Cloudflare's local platform, so development uses a local D1
+database — the same SQLite engine as production — stored in `.wrangler/state`
+(git-ignored). Nothing to install. `npm run preview` builds the real Worker and
+runs it locally, which is the closest thing to production.
 
-## Deploying on Railway
+## Deploying on Cloudflare
 
-1. In the Railway project, **add a Postgres database** (*New → Database →
-   PostgreSQL*). Railway backs it up and runs it next to the web service.
-2. On the `web` service, set these variables:
-   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference, so it follows
-     the database if its password rotates)
+The whole site, public pages and `/admin`, is one Cloudflare Worker, and the
+database is Cloudflare D1. Both fit in the free plan. Full steps are in
+[`DEPLOYMENT.md`](DEPLOYMENT.md#deploying-to-cloudflare); the parts that matter
+for the backend:
+
+1. **Deploy once** (`npm run deploy`, or connect the repository in the
+   dashboard). The first deploy creates the D1 database `lotus-festival` and
+   binds it as `DB`. The tables are created on the first request.
+2. **Set two secrets** on the Worker (*Workers & Pages → lotus-festival →
+   Settings → Variables and Secrets*, type *Secret*), or with
+   `npx wrangler secret put NAME`:
    - `ADMIN_SESSION_SECRET` = the output of `openssl rand -base64 48`
    - `ADMIN_USERS` = one `email:hash` entry per person, comma-separated. Make
      each hash on your own machine with `npm run admin:hash -- person@example.org`;
      it asks for the password without showing it. Send people their password
      in person or by phone, not in the same email as the link.
-3. Deploy. The tables are created on the first request.
-4. Load the starting data once, from your machine:
-   `DATABASE_URL="<Railway's public connection URL>" DATABASE_SSL=true npm run db:seed`.
-5. Visit `/admin` on the live site.
-
-All three variables are declared as `preserve()` in
-[`.railway/railway.ts`](../.railway/railway.ts), so set them on Railway
-before the next `railway config apply`.
+3. **Sign in to `/admin` and press "Load the starting data"** on the dashboard.
+   The button shows while the database is empty.
 
 **To remove someone's access**, delete their entry from `ADMIN_USERS`. Their
 session stops working on their next click. **To sign everyone out**, rotate
 `ADMIN_SESSION_SECRET`.
 
+**Backups.** D1 keeps point-in-time history (Time Travel: 7 days on the free
+plan, 30 on Workers Paid), so a bad
+edit or a deleted record can be rolled back with
+`npx wrangler d1 time-travel restore lotus-festival --timestamp=<unix time>`.
+Restoring overwrites the database in place. For a
+copy you hold yourself, use the CSV export on each list, or
+`npx wrangler d1 export lotus-festival --remote --output=lotus.sql`.
+
 ## How it is built
 
-- **Postgres, two ways.** [`src/lib/db/index.ts`](../src/lib/db/index.ts) uses
-  `pg` when `DATABASE_URL` is set and PGlite otherwise — but never PGlite in
-  production, where a disk that is wiped on every deploy would silently lose
-  the sponsor list. Migrations are plain SQL in
-  [`src/lib/db/migrations.ts`](../src/lib/db/migrations.ts), applied in order
-  on first connection. Append, never edit.
+- **SQLite on D1.** [`src/lib/db/index.ts`](../src/lib/db/index.ts) talks to
+  the D1 binding on Workers and under `next dev`, and to Node's built-in
+  `node:sqlite` in the tests. In production with no binding it refuses to fall
+  back to a local file, which a Worker does not have anyway. Migrations are
+  plain SQL in [`src/lib/db/migrations.ts`](../src/lib/db/migrations.ts),
+  applied in order on first connection, each as one atomic batch. Append,
+  never edit. D1 allows 50 queries per request on the free plan, so anything
+  that writes many rows (the starting data) goes through `db.batch`, which
+  counts as one.
 - **One definition per record type.** Lists, forms, validation, search, filters
   and CSV columns are all generated from
   [`src/lib/crm/entities.ts`](../src/lib/crm/entities.ts). To add a field, add

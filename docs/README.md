@@ -34,7 +34,7 @@ rest of the file is safe to follow.
 ### [DEPLOYMENT.md](DEPLOYMENT.md) — getting it online, and launching it
 
 Every environment variable and what breaks without it — including the two that
-fail silently and cost you real applications. Then Vercel, Railway and plain
+fail silently and cost you real applications. Then Cloudflare (production), Vercel and plain
 Node, with the platform-specific traps written next to the platform they apply
 to rather than in a general "gotchas" list where nobody reads them.
 

@@ -1,4 +1,4 @@
-import type { Db } from "@/lib/db";
+import type { Db, Statement } from "@/lib/db";
 
 import {
   seedAnswers,
@@ -19,24 +19,22 @@ export type SeedReport = Record<
  * Load `seed-data.ts`. Idempotent: anything already present (matched by name,
  * title, or organization + year + type) is left exactly as it is, so running
  * it again after the board has edited records changes nothing.
+ *
+ * Runs as two batches (organizations, then everything that points at them)
+ * plus a few reads, because D1 on the free plan allows 50 queries per request
+ * and a batch counts as one. That is what lets the live site load this data
+ * from a button in /admin.
  */
 export async function runSeed(db: Db): Promise<SeedReport> {
-  const report: SeedReport = {
-    organizations: 0,
-    contacts: 0,
-    sponsorships: 0,
-    booths: 0,
-    grants: 0,
-    tasks: 0,
-    answers: 0,
-  };
+  const before = await counts(db);
 
+  const orgs: Statement[] = [];
   for (const org of seedOrganizations) {
-    const inserted = await db.query(
-      `INSERT INTO organizations (name, kind, tags, website, email, address, notes, source)
+    orgs.push({
+      text: `INSERT INTO organizations (name, kind, tags, website, email, address, notes, source)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (lower(name)) DO NOTHING RETURNING id`,
-      [
+       ON CONFLICT (lower(name)) DO NOTHING`,
+      params: [
         org.name,
         org.kind,
         org.tags,
@@ -46,9 +44,10 @@ export async function runSeed(db: Db): Promise<SeedReport> {
         org.notes ?? null,
         org.source,
       ],
-    );
-    report.organizations += inserted.length;
+    });
   }
+
+  await db.batch(orgs);
 
   const ids = new Map(
     (await db.query<{ id: number; name: string }>("SELECT id, name FROM organizations")).map(
@@ -61,31 +60,30 @@ export async function runSeed(db: Db): Promise<SeedReport> {
     return id;
   };
 
+  const rest: Statement[] = [];
+
   for (const contact of seedContacts) {
-    const inserted = await db.query(
-      `INSERT INTO contacts (name, organization_id, title, notes, source)
+    rest.push({
+      text: `INSERT INTO contacts (name, organization_id, title, notes, source)
        SELECT $1, $2, $3, $4, $5
-       WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE lower(name) = lower($1) AND organization_id = $2)
-       RETURNING id`,
-      [
+       WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE lower(name) = lower($1) AND organization_id = $2)`,
+      params: [
         contact.name,
         orgId(contact.organization),
         contact.title,
         contact.notes ?? null,
         contact.source,
       ],
-    );
-    report.contacts += inserted.length;
+    });
   }
 
   for (const s of seedSponsorships) {
-    const inserted = await db.query(
-      `INSERT INTO sponsorships (organization_id, festival_year, level, stage, amount_cents, in_kind_cents,
+    rest.push({
+      text: `INSERT INTO sponsorships (organization_id, festival_year, level, stage, amount_cents, in_kind_cents,
          in_kind_description, commission_report, next_step, notes, source)
        SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
-       WHERE NOT EXISTS (SELECT 1 FROM sponsorships WHERE organization_id = $1 AND festival_year = $2)
-       RETURNING id`,
-      [
+       WHERE NOT EXISTS (SELECT 1 FROM sponsorships WHERE organization_id = $1 AND festival_year = $2)`,
+      params: [
         orgId(s.organization),
         s.festival_year,
         s.level,
@@ -98,34 +96,31 @@ export async function runSeed(db: Db): Promise<SeedReport> {
         s.notes ?? null,
         s.source,
       ],
-    );
-    report.sponsorships += inserted.length;
+    });
   }
 
   for (const booth of seedBooths) {
-    const inserted = await db.query(
-      `INSERT INTO booths (organization_id, festival_year, booth_type, status, source)
+    rest.push({
+      text: `INSERT INTO booths (organization_id, festival_year, booth_type, status, source)
        SELECT $1, $2, $3, $4, $5
-       WHERE NOT EXISTS (SELECT 1 FROM booths WHERE organization_id = $1 AND festival_year = $2 AND booth_type = $3)
-       RETURNING id`,
-      [
+       WHERE NOT EXISTS (SELECT 1 FROM booths WHERE organization_id = $1 AND festival_year = $2 AND booth_type = $3)`,
+      params: [
         orgId(booth.organization),
         booth.festival_year,
         booth.booth_type,
         booth.status,
         booth.source,
       ],
-    );
-    report.booths += inserted.length;
+    });
   }
 
   for (const g of seedGrants) {
-    const inserted = await db.query(
-      `INSERT INTO grants (name, funder_id, kind, status, festival_year, amount_cents, deadline, timing_note,
+    rest.push({
+      text: `INSERT INTO grants (name, funder_id, kind, status, festival_year, amount_cents, deadline, timing_note,
          match_required, eligibility, url, next_step, notes, source)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-       ON CONFLICT (lower(name)) DO NOTHING RETURNING id`,
-      [
+       ON CONFLICT (lower(name)) DO NOTHING`,
+      params: [
         g.name,
         g.funder ? orgId(g.funder) : null,
         g.kind,
@@ -141,35 +136,55 @@ export async function runSeed(db: Db): Promise<SeedReport> {
         g.notes ?? null,
         g.source,
       ],
-    );
-    report.grants += inserted.length;
+    });
   }
 
   for (const task of seedTasks) {
-    const inserted = await db.query(
-      `INSERT INTO tasks (title, area, due_on, organization_id, notes)
+    rest.push({
+      text: `INSERT INTO tasks (title, area, due_on, organization_id, notes)
        VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (lower(title)) DO NOTHING RETURNING id`,
-      [
+       ON CONFLICT (lower(title)) DO NOTHING`,
+      params: [
         task.title,
         task.area,
         task.due_on ?? null,
         task.organization ? orgId(task.organization) : null,
         task.notes ?? null,
       ],
-    );
-    report.tasks += inserted.length;
+    });
   }
 
   for (const answer of seedAnswers) {
-    const inserted = await db.query(
-      `INSERT INTO answers (title, category, body, notes, source)
+    rest.push({
+      text: `INSERT INTO answers (title, category, body, notes, source)
        VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (lower(title)) DO NOTHING RETURNING id`,
-      [answer.title, answer.category, answer.body, answer.notes ?? null, answer.source],
-    );
-    report.answers += inserted.length;
+       ON CONFLICT (lower(title)) DO NOTHING`,
+      params: [answer.title, answer.category, answer.body, answer.notes ?? null, answer.source],
+    });
   }
 
-  return report;
+  await db.batch(rest);
+
+  const after = await counts(db);
+  return Object.fromEntries(
+    TABLES.map((table) => [table, (after[table] ?? 0) - (before[table] ?? 0)]),
+  ) as SeedReport;
+}
+
+const TABLES = [
+  "organizations",
+  "contacts",
+  "sponsorships",
+  "booths",
+  "grants",
+  "tasks",
+  "answers",
+] as const;
+
+async function counts(db: Db): Promise<Record<string, number>> {
+  // Scalar subqueries, not a UNION: D1 caps the terms in a compound SELECT.
+  const [row] = await db.query(
+    `SELECT ${TABLES.map((table) => `(SELECT count(*) FROM ${table}) AS ${table}`).join(", ")}`,
+  );
+  return Object.fromEntries(Object.entries(row ?? {}).map(([key, value]) => [key, Number(value)]));
 }

@@ -1,0 +1,54 @@
+/**
+ * Cloudflare Workers deployment for the whole site: the public pages, the
+ * forms and /admin, built with the OpenNext adapter (`npm run deploy`).
+ * See docs/DEPLOYMENT.md.
+ *
+ * Secrets are never in this file. Set them with `npx wrangler secret put NAME`
+ * or in the dashboard (Workers & Pages → lotus-festival → Settings →
+ * Variables and Secrets): PREVIEW_PASSWORD, PREVIEW_SESSION_SECRET,
+ * RESEND_API_KEY, EMAIL_FROM, EMAIL_TO, ADMIN_USERS, ADMIN_SESSION_SECRET.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lotus-festival",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  "upload_source_maps": true,
+  "observability": { "enabled": true },
+
+  /*
+   * The operations database (/admin). With no database_id, the first
+   * `wrangler deploy` creates a D1 database named lotus-festival in the
+   * account and writes nothing back; Wrangler finds it by name afterwards.
+   * Tables are created by the app on first use (src/lib/db/migrations.ts).
+   */
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lotus-festival",
+    },
+  ],
+
+  "vars": {
+    /*
+     * The rate limiter trusts exactly one header for the caller's address.
+     * Cloudflare sets CF-Connecting-IP at its edge and overwrites any value a
+     * caller sends, so it cannot be forged. See `clientKey` in
+     * src/lib/rate-limit.ts.
+     */
+    "CLIENT_IP_HEADER": "cf-connecting-ip",
+
+    /*
+     * The gate. Anything other than the exact string "false" leaves it up,
+     * so a fresh deploy fails closed. Changing this to "false" and deploying
+     * is the launch — deliberately a commit and a review rather than a
+     * dashboard toggle. See docs/DEPLOYMENT.md.
+     */
+    "PREVIEW_MODE": "true",
+  },
+}

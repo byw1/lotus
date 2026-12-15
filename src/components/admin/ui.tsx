@@ -42,8 +42,9 @@ export function NotConfigured() {
     <div className="border-line max-w-2xl rounded-xl border p-6">
       <h1 className="font-display mb-2 text-3xl">The database is not configured</h1>
       <p className="text-fg-muted">
-        Set <code>DATABASE_URL</code> to a Postgres database (on Railway, add the Postgres plugin
-        and reference its variable). In development a local database is created automatically. See{" "}
+        The Worker has no <code>DB</code> binding to a Cloudflare D1 database. It is declared in{" "}
+        <code>wrangler.jsonc</code>, and <code>npm run deploy</code> creates the database the first
+        time. In development a local database is created automatically. See{" "}
         <code>docs/OPERATIONS.md</code>.
       </p>
     </div>
