@@ -273,3 +273,66 @@ describe("the checklist, missing documents and the map", () => {
     assert.ok(compareBoothNumbers("A2", "A10") < 0);
   });
 });
+
+describe("documents and checklists through merge, delete and undo", () => {
+  let db: Db;
+  const store = memoryStore();
+
+  before(async () => {
+    db = await openSqlite(":memory:");
+    await migrate(db);
+  });
+  after(() => db.close());
+
+  it("moves files with a merged organization, and back on undo", async () => {
+    const { mergeRecords } = await import("../src/lib/crm/duplicates");
+    const { listChanges, undoChange } = await import("../src/lib/crm/history");
+    const { entities } = await import("../src/lib/crm/entities");
+    const keep = await org(db, "Merge Keep Bakery");
+    const drop = await org(db, "Merge Keep Bakery, Inc.");
+    const saved = await saveDocument(db, store, {
+      recordType: "organizations",
+      recordId: drop,
+      file: { name: "agreement.pdf", bytes: PDF },
+    });
+    assert.ok(saved.ok);
+
+    assert.equal(await mergeRecords(db, entities.organizations, keep, drop, "a@example.org"), true);
+    assert.equal((await listDocuments(db, "organizations", keep)).length, 1);
+
+    const [deletion] = await listChanges(db, { table: "organizations", recordId: drop });
+    assert.equal((await undoChange(db, deletion.id)).ok, true);
+    assert.equal((await listDocuments(db, "organizations", drop)).length, 1);
+    assert.equal((await listDocuments(db, "organizations", keep)).length, 0);
+  });
+
+  it("brings a booth's checklist back when its deletion is undone", async () => {
+    const { deleteRecord } = await import("../src/lib/crm/repo");
+    const { listChanges, undoChange } = await import("../src/lib/crm/history");
+    const { entities } = await import("../src/lib/crm/entities");
+    const orgId = await org(db, "Undo Noodles");
+    const boothId = await booth(db, orgId, "food");
+    const status = async () =>
+      (await boothChecklist(db, boothId)).map((item) => `${item.kind}:${item.status}`);
+    const [permit] = await boothChecklist(db, boothId);
+    await updateRequirement(
+      db,
+      permit.id,
+      { status: "approved", expires_on: "2027-08-01", notes: null },
+      "a@example.org",
+    );
+    const wanted = await status();
+
+    // A single booth.
+    await deleteRecord(db, entities.booths, boothId, "a@example.org");
+    let [deletion] = await listChanges(db, { table: "booths", recordId: boothId });
+    assert.equal((await undoChange(db, deletion.id)).ok, true);
+    assert.deepEqual(await status(), wanted);
+
+    // The whole organization, booths and all.
+    await deleteRecord(db, entities.organizations, orgId, "a@example.org");
+    [deletion] = await listChanges(db, { table: "organizations", recordId: orgId });
+    assert.equal((await undoChange(db, deletion.id)).ok, true);
+    assert.deepEqual(await status(), wanted);
+  });
+});

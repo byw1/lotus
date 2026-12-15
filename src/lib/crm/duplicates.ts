@@ -130,6 +130,19 @@ export async function mergeRecords(
       });
     }
   }
+  // Files attached to the dropped record (lib/documents) follow it. Undo moves
+  // them back by id, so the record_type condition is only needed here.
+  const documents = await db.query<{ id: number }>(
+    "SELECT id FROM documents WHERE record_type = $1 AND record_id = $2",
+    [entity.key, dropId],
+  );
+  if (documents.length) {
+    moved.push({ table: "documents", column: "record_id", ids: documents.map((row) => row.id) });
+    statements.push({
+      text: "UPDATE documents SET record_id = $1 WHERE record_type = $2 AND record_id = $3",
+      params: [keepId, entity.key, dropId],
+    });
+  }
   const columns = Object.keys(fill);
   statements.push({ text: `DELETE FROM ${entity.table} WHERE id = $1`, params: [dropId] });
   if (columns.length) {
