@@ -21,6 +21,15 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS",
   },
+  /*
+   * The free Workers plan caps the compressed Worker at 3 MiB. Minifying the
+   * final bundle takes it from about 2.2 MiB to 1.9 MiB. Wrangler keeps
+   * function and class names when it minifies (keep_names defaults to true),
+   * which Next.js and the MCP SDK rely on, and the uploaded source maps keep
+   * stack traces in the dashboard readable. Check the size with
+   * `npx wrangler deploy --dry-run` after an OpenNext build.
+   */
+  "minify": true,
   "upload_source_maps": true,
   "observability": { "enabled": true },
 

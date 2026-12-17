@@ -111,7 +111,7 @@ src/
       festival/  about/  faq/  contact/  gallery/
       vendors/  food-booths/  performers/  sponsors/
       dragon-boats/  get-involved/
-    privacy/  robots.ts  sitemap.ts  opengraph-image.tsx  icon.tsx
+    privacy/  robots.ts  sitemap.ts  icon.png  opengraph-image.png
   components/
     three/CanvasHost    Capability detection and fallbacks for every WebGL scene
     lotus/              The procedural 3D lotus and its flat SVG fallback
@@ -194,6 +194,7 @@ this README:
 | `npm run test:watch` | The same, in watch mode |
 | `npm run db:seed` | Create the operations database tables and load the publicly sourced starting data. Safe to re-run |
 | `npm run admin:hash -- you@example.org` | Make an `ADMIN_USERS` entry for one person's `/admin` sign-in |
+| `npm run share-images` | Redraw the favicon and link-preview card into `src/app` (after changing the name, venue or dates) |
 
 CI (`.github/workflows/ci.yml`) runs format-check, lint, typecheck, test and
 build on every push and pull request, plus `npm audit --audit-level=high` and a

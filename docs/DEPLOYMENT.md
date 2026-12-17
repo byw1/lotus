@@ -109,7 +109,8 @@ as one Cloudflare Worker built with the
 [OpenNext adapter](https://opennext.js.org/cloudflare), and the operations
 database is Cloudflare D1. Everything is described in
 [`wrangler.jsonc`](../wrangler.jsonc) and fits in the Workers free plan
-(the compressed Worker is about 2.3 MB of the 3 MB free limit).
+(the compressed Worker is about 1.9 MiB of the 3 MiB free limit; see
+"Keeping the Worker small" below).
 
 1. **Deploy.** Either connect the repository in the dashboard (*Workers &
    Pages → Create → Import a repository*) with build command
@@ -159,6 +160,26 @@ Things that are Cloudflare-specific and worth understanding:
 - **`npm run preview`** builds the real Worker and runs it locally against a
   local D1, with secrets from a git-ignored `.dev.vars` file. It is the
   closest thing to production you can run on a laptop.
+
+### Keeping the Worker small
+
+The free plan rejects a Worker over 3 MiB compressed. Static files in
+`.open-next/assets` (the prerendered pages, `_next/static`, images) do not
+count; the server code does. To see the number, build and dry-run:
+
+```bash
+npx opennextjs-cloudflare build
+npx wrangler deploy --dry-run   # prints "Total Upload: … / gzip: …"
+```
+
+Two things keep it down, and both are easy to undo by accident:
+
+- **No `next/og` routes.** Any `icon.tsx`, `opengraph-image.tsx` or other
+  route that imports `next/og` pulls its image renderer into the Worker, about
+  740 KiB compressed, even when the image is prerendered. The favicon and the
+  link-preview card are drawn by `npm run share-images` instead and committed
+  as PNGs in `src/app`. Re-run it when the name, venue or dates change.
+- **`"minify": true`** in `wrangler.jsonc`, worth about 340 KiB.
 
 ## Deploying to a plain Node host
 
